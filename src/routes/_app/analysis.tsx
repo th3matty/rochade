@@ -7,7 +7,7 @@ import { EvalBar } from '@/features/analysis/eval-bar'
 import type { GraphPoint } from '@/features/analysis/eval-graph'
 import { moveNumber, ROOT } from '@/features/analysis/game-tree'
 import { MoveList } from '@/features/analysis/move-list'
-import { markMoves, summarize, type Mark } from '@/features/analysis/review'
+import { MARK_GLYPH, markMoves, summarize, type Mark } from '@/features/analysis/review'
 import { useGame } from '@/features/analysis/use-game'
 import { useReview } from '@/features/analysis/use-review'
 import { useTreeKeys } from '@/features/analysis/use-tree-keys'
@@ -16,6 +16,8 @@ import { lineToSan, type Color } from '@/features/board/position'
 import { formatScore, scoreForWhite } from '@/features/engine/uci'
 import { useAnalysis } from '@/features/engine/use-analysis'
 import { useStoredGame } from '@/features/games/games-api'
+import { mistakeCard } from '@/features/games/mistake-card'
+import { useCreateCards, useGameCardRefs } from '@/features/training/cards-api'
 
 // The chart library is large and only needed once a game has been reviewed.
 const EvalGraph = lazy(() => import('@/features/analysis/eval-graph').then((module) => ({ default: module.EvalGraph })))
@@ -106,6 +108,18 @@ function Analysis() {
 
   const hasMoves = tree.nodes.length > 1
   const { white, black, result } = game.players
+
+  // A marked move of a library game can become a review card.
+  const cardRefs = useGameCardRefs(game.sourceId)
+  const addCard = useCreateCards('game')
+  const cursorIndex = mainline.indexOf(cursor)
+  const cursorMark = reviewed?.marks.get(cursor)
+  const cursorCard = useMemo(
+    () => (cursorMark && game.sourceId && review.evals ? mistakeCard(game.sourceId, tree, mainline, review.evals, cursorIndex) : null),
+    [cursorMark, game.sourceId, review.evals, tree, mainline, cursorIndex],
+  )
+  const markedIds = reviewed ? mainline.filter((id) => reviewed.marks.has(id)) : []
+  const nextMarked = markedIds.find((id) => mainline.indexOf(id) > cursorIndex) ?? markedIds.at(0)
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 lg:flex-row lg:gap-6">
@@ -216,6 +230,38 @@ function Analysis() {
                     ))}
                   </tbody>
                 </table>
+                {markedIds.length > 0 ? (
+                  <div className="flex flex-col items-start gap-2 border-t pt-3 text-sm" data-testid="mistake">
+                    {cursorMark ? (
+                      <p>
+                        <span className="font-medium">
+                          {moveNumber(tree.nodes[cursor].ply)} {tree.nodes[cursor].san}
+                          {MARK_GLYPH[cursorMark]}
+                        </span>{' '}
+                        {t(`analysis.review.${cursorMark}`, { count: 1 })}
+                        {cursorCard ? <>. {t('analysis.card.better', { move: cursorCard.answer })}</> : null}
+                      </p>
+                    ) : (
+                      <p className="text-muted-foreground">{t('analysis.card.pick')}</p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {cursorCard && cardRefs.data ? (
+                        cardRefs.data.has(cursorCard.ref_id) ? (
+                          <span className="text-muted-foreground" role="status">{t('analysis.card.added')}</span>
+                        ) : (
+                          <Button size="sm" disabled={addCard.isPending} onClick={() => addCard.mutate([cursorCard])}>
+                            {t('analysis.card.add')}
+                          </Button>
+                        )
+                      ) : null}
+                      {nextMarked !== undefined && nextMarked !== cursor ? (
+                        <Button variant="outline" size="sm" onClick={() => goTo(nextMarked)}>{t('analysis.card.next')}</Button>
+                      ) : null}
+                    </div>
+                    {cursorMark && !game.sourceId ? <p className="text-xs text-muted-foreground">{t('analysis.card.libraryOnly')}</p> : null}
+                    {addCard.isError ? <p role="alert" className="text-destructive">{t('analysis.card.error')}</p> : null}
+                  </div>
+                ) : null}
               </>
             ) : null}
           </section>

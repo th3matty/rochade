@@ -20,7 +20,8 @@ export type Card = CardState & {
   lead_uci: string | null
 }
 
-export type NewCard = Pick<Card, 'ref_id' | 'fen' | 'answer' | 'lead_fen' | 'lead_uci'>
+/** `game_id` is set for a card made from a mistake in a game, so the card goes when the game does. */
+export type NewCard = Pick<Card, 'ref_id' | 'fen' | 'answer' | 'lead_fen' | 'lead_uci'> & { game_id?: string }
 
 const CARD_COLUMNS =
   'id, kind, ref_id, fen, answer, lead_fen, lead_uci, due, stability, difficulty, scheduled_days, learning_steps, state, reps, lapses, last_review'
@@ -132,6 +133,19 @@ export function useDueByKind() {
       }
       const [repertoire, exercise, game] = await Promise.all([count('repertoire'), count('exercise'), count('game')])
       return { repertoire, exercise, game }
+    },
+  })
+}
+
+/** The cards made from one game's mistakes, as the ids of the moves they stand for. */
+export function useGameCardRefs(gameId: string | undefined) {
+  return useQuery({
+    queryKey: ['cards', 'game', gameId],
+    enabled: gameId !== undefined,
+    queryFn: async () => {
+      const { data, error } = await requireSupabase().from('cards').select('ref_id').eq('kind', 'game').eq('game_id', gameId!)
+      if (error) throw error
+      return new Set((data as { ref_id: string }[]).map((row) => row.ref_id))
     },
   })
 }
