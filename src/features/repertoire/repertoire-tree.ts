@@ -103,6 +103,23 @@ export function planMove(
   }
 }
 
+/**
+ * Moves a move one place earlier (`step` -1) or later (1) among the moves from the same position.
+ * Returns the rows whose order number changes; empty when the move is already at that end.
+ */
+export function planReorder(built: RepertoireTree, id: number, step: 1 | -1): { id: string; sort: number }[] {
+  const parent = built.tree.nodes[id].parent
+  if (parent === null) return []
+  const order = [...built.tree.nodes[parent].children]
+  const from = order.indexOf(id)
+  const to = from + step
+  if (to < 0 || to >= order.length) return []
+  order[from] = order[to]
+  order[to] = id
+  // Every sibling gets its place as number, which also repairs gaps left by deleted moves.
+  return order.flatMap((nodeId, index) => (built.rows[nodeId]!.sort === index ? [] : [{ id: built.rowIds[nodeId]!, sort: index }]))
+}
+
 /** Other moves in the tree that reach the same position as `id`: the same spot by another move order. */
 export function transpositions(tree: GameTree, id: number): number[] {
   const epd = epdOf(tree.nodes[id].fen)

@@ -153,3 +153,28 @@ export function useImportRepertoireMoves(repertoireId: string) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['repertoires', repertoireId, 'moves'] }),
   })
 }
+
+/** Saves a new order among the moves from one position; the page shows it at once. */
+export function useReorderRepertoireMoves(repertoireId: string) {
+  const queryClient = useQueryClient()
+  const key = ['repertoires', repertoireId, 'moves']
+  return useMutation({
+    mutationFn: async (changes: { id: string; sort: number }[]) => {
+      for (const { id, sort } of changes) {
+        const { error } = await requireSupabase().from('repertoire_moves').update({ sort }).eq('id', id)
+        if (error) throw error
+      }
+    },
+    onMutate: (changes) => {
+      const before = queryClient.getQueryData<MoveRow[]>(key)
+      const sorts = new Map(changes.map((change) => [change.id, change.sort]))
+      queryClient.setQueryData<MoveRow[]>(key, (rows) => rows?.map((row) => (sorts.has(row.id) ? { ...row, sort: sorts.get(row.id)! } : row)))
+      return { before }
+    },
+    // Some rows may have been saved before the failure, so the stored order is read again.
+    onError: (_error, _input, context) => {
+      queryClient.setQueryData(key, context?.before)
+      void queryClient.invalidateQueries({ queryKey: key })
+    },
+  })
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ROOT } from '@/features/analysis/game-tree'
 import { INITIAL_FEN } from '@/features/board/position'
 import { parsePgnTrees, writePgn, type ParsedGame } from '@/features/board/position'
-import { buildRepertoireTree, epdOf, exportMoves, lineText, nextLesson, planImport, planMove, transpositions, type MoveRow } from './repertoire-tree'
+import { buildRepertoireTree, epdOf, exportMoves, lineText, nextLesson, planImport, planMove, planReorder, transpositions, type MoveRow } from './repertoire-tree'
 
 let clock = 0
 function row(id: string, parent_id: string | null, san: string, uci: string, sort = 0): MoveRow {
@@ -143,5 +143,35 @@ describe('nextLesson', () => {
 
   it('is null when everything is learned', () => {
     expect(nextLesson(built, 'white', new Set(['d4', 'c4-2', 'c4', 'd4-2']))).toBeNull()
+  })
+})
+
+describe('planReorder', () => {
+  const built = buildRepertoireTree(rows)
+  const apply = (changes: { id: string; sort: number }[]) =>
+    buildRepertoireTree(rows.map((item) => ({ ...item, sort: changes.find((change) => change.id === item.id)?.sort ?? item.sort })))
+
+  it('makes a variation the main line', () => {
+    const changes = planReorder(built, built.nodeOf.get('nf6')!, -1)
+    expect(changes).toEqual([{ id: 'nf6', sort: 0 }, { id: 'd5', sort: 1 }])
+    const after = apply(changes)
+    expect(after.tree.nodes[after.nodeOf.get('d4')!].children.map((id) => after.tree.nodes[id].san)).toEqual(['Nf6', 'd5'])
+  })
+
+  it('moves the main line down', () => {
+    const after = apply(planReorder(built, built.nodeOf.get('d4')!, 1))
+    expect(after.tree.nodes[ROOT].children.map((id) => after.tree.nodes[id].san)).toEqual(['c4', 'd4'])
+  })
+
+  it('does nothing at either end or for an only move', () => {
+    expect(planReorder(built, built.nodeOf.get('d5')!, -1)).toEqual([])
+    expect(planReorder(built, built.nodeOf.get('nf6')!, 1)).toEqual([])
+    expect(planReorder(built, built.nodeOf.get('c4-2')!, 1)).toEqual([])
+    expect(planReorder(built, ROOT, 1)).toEqual([])
+  })
+
+  it('repairs equal order numbers left by earlier changes', () => {
+    const tied = buildRepertoireTree(rows.map((item) => (item.id === 'nf6' ? { ...item, sort: 0 } : item)))
+    expect(planReorder(tied, tied.nodeOf.get('nf6')!, -1)).toEqual([{ id: 'd5', sort: 1 }])
   })
 })

@@ -13,10 +13,11 @@ import {
   useAddRepertoireMove,
   useDeleteRepertoireMove,
   useRepertoireMoves,
+  useReorderRepertoireMoves,
   useRepertoires,
   useUpdateRepertoireMove,
 } from '@/features/repertoire/repertoire-api'
-import { buildRepertoireTree, lineText, planMove, transpositions } from '@/features/repertoire/repertoire-tree'
+import { buildRepertoireTree, lineText, planMove, planReorder, transpositions } from '@/features/repertoire/repertoire-tree'
 
 export const Route = createFileRoute('/_app/repertoire/$id')({ component: RepertoireEditor })
 
@@ -31,6 +32,7 @@ function RepertoireEditor() {
   const addMove = useAddRepertoireMove(id)
   const deleteMove = useDeleteRepertoireMove(id)
   const updateMove = useUpdateRepertoireMove(id)
+  const reorder = useReorderRepertoireMoves(id)
 
   const built = useMemo(() => buildRepertoireTree(moves.data ?? NO_ROWS), [moves.data])
   const { tree, rowIds, nodeOf } = built
@@ -72,6 +74,8 @@ function RepertoireEditor() {
 
   const others = transpositions(tree, cursor)
   const row = built.rows[cursor]
+  const siblings = tree.nodes[node.parent ?? ROOT].children
+  const place = siblings.indexOf(cursor)
   const atStart = node.parent === null
   const atEnd = node.children.length === 0
   const moveCount = tree.nodes.length - 1
@@ -124,7 +128,25 @@ function RepertoireEditor() {
               {t('repertoire.deleteMove')}
             </Button>
           </div>
-          {addMove.isError || deleteMove.isError || updateMove.isError ? <p role="alert" className="mt-2 text-sm text-destructive">{t('repertoire.saveError')}</p> : null}
+          {!atStart && siblings.length > 1 ? (
+            <div className="mt-2 flex items-center gap-1 text-sm" data-testid="reorder">
+              <span className="mr-auto text-muted-foreground">
+                {place === 0 ? t('repertoire.isMainLine') : t('repertoire.isVariation', { place: place + 1, count: siblings.length })}
+              </span>
+              <Button variant="outline" size="sm" disabled={place === 0 || reorder.isPending} onClick={() => reorder.mutate(planReorder(built, cursor, -1))}>
+                ↑ {t('repertoire.moveUp')}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={place === siblings.length - 1 || reorder.isPending}
+                onClick={() => reorder.mutate(planReorder(built, cursor, 1))}
+              >
+                ↓ {t('repertoire.moveDown')}
+              </Button>
+            </div>
+          ) : null}
+          {addMove.isError || deleteMove.isError || updateMove.isError || reorder.isError ? <p role="alert" className="mt-2 text-sm text-destructive">{t('repertoire.saveError')}</p> : null}
         </section>
 
         {row ? <MoveNotes key={row.id} row={row} onChange={(patch) => updateMove.mutate({ id: row.id, patch })} /> : null}
