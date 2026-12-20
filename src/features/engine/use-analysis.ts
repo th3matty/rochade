@@ -9,7 +9,8 @@ export type AnalysisState = {
   info: EngineInfo | null
 }
 
-function detectBuild(): { build: EngineBuild; threads: number } {
+/** The engine build and thread count that fit this browser and machine. */
+export function detectBuild(): { build: EngineBuild; threads: number } {
   const cores = navigator.hardwareConcurrency || 1
   const build = chooseBuild({ isolated: window.crossOriginIsolated, cores })
   return { build, threads: chooseThreads(build, cores) }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requireSupabase } from '@/lib/supabase'
+import type { PlyEval, ReviewSummary } from '@/features/analysis/review'
 import { readPgnGames, type ImportFailure, type ImportGame } from './pgn-import'
 
 /** The games table: listing, opening one game, importing PGN. */
@@ -105,5 +106,40 @@ export function useImportPgn() {
     onSuccess: (outcome) => {
       if (outcome.imported > 0) void queryClient.invalidateQueries({ queryKey: ['games'], exact: true })
     },
+  })
+}
+
+export type StoredAnalysis = { engine: string; depth: number; evals: PlyEval[]; summary: ReviewSummary | null }
+
+async function getAnalysis(gameId: string): Promise<StoredAnalysis | null> {
+  const { data, error } = await requireSupabase()
+    .from('game_analyses')
+    .select('engine, depth, evals, summary')
+    .eq('game_id', gameId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  return data as StoredAnalysis | null
+}
+
+/** The latest stored review of a game; null when it has not been reviewed yet. */
+export function useStoredAnalysis(gameId: string | undefined) {
+  return useQuery({
+    queryKey: ['games', gameId, 'analysis'],
+    queryFn: () => getAnalysis(gameId!),
+    enabled: gameId !== undefined,
+    staleTime: Infinity,
+  })
+}
+
+export function useSaveAnalysis() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ gameId, ...analysis }: StoredAnalysis & { gameId: string }) => {
+      const { error } = await requireSupabase().from('game_analyses').insert({ game_id: gameId, ...analysis })
+      if (error) throw error
+    },
+    onSuccess: (_data, { gameId, ...analysis }) => queryClient.setQueryData(['games', gameId, 'analysis'], analysis),
   })
 }

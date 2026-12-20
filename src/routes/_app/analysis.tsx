@@ -4,8 +4,12 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { EvalBar } from '@/features/analysis/eval-bar'
+import { EvalGraph, type GraphPoint } from '@/features/analysis/eval-graph'
+import { moveNumber, ROOT } from '@/features/analysis/game-tree'
 import { MoveList } from '@/features/analysis/move-list'
+import { markMoves, summarize, type Mark } from '@/features/analysis/review'
 import { useGame } from '@/features/analysis/use-game'
+import { useReview } from '@/features/analysis/use-review'
 import { Board, type Arrow } from '@/features/board/board'
 import { lineToSan, type Color } from '@/features/board/position'
 import { formatScore, scoreForWhite } from '@/features/engine/uci'
@@ -28,15 +32,38 @@ function Analysis() {
   const [engineOn, setEngineOn] = useState(true)
   const [input, setInput] = useState('')
   const [inputError, setInputError] = useState<string | null>(null)
-  const { view } = game
-  const analysis = useAnalysis(view.fen, engineOn)
+  const { view, tree } = game
+
+  // The main line is what a review covers: the starting position and every position after it.
+  const mainline = useMemo(() => {
+    const ids = [ROOT]
+    for (let next = tree.nodes[ROOT].children.at(0); next !== undefined; next = tree.nodes[next].children.at(0)) ids.push(next)
+    return ids
+  }, [tree])
+  const fens = useMemo(() => mainline.map((id) => tree.nodes[id].fen), [mainline, tree])
+  const firstPly = tree.nodes[ROOT].ply + 1
+  const review = useReview({ fens, firstPly, version: game.version, gameId: game.sourceId })
+  const reviewed = useMemo(() => {
+    if (!review.evals) return null
+    const moveMarks = markMoves(review.evals, firstPly)
+    const marks = new Map<number, Mark>()
+    moveMarks.forEach((mark, index) => mark && marks.set(mainline[index + 1], mark))
+    const points: GraphPoint[] = review.evals.map((_entry, index) => {
+      const node = tree.nodes[mainline[index]]
+      return { move: node.san ? `${moveNumber(node.ply)} ${node.san}` : undefined, mark: index > 0 ? moveMarks[index - 1] : null }
+    })
+    return { marks, points, summary: summarize(moveMarks, firstPly) }
+  }, [review.evals, firstPly, mainline, tree])
+
+  // The live engine rests while a review runs, so the two do not compete for the processor.
+  const analysis = useAnalysis(view.fen, engineOn && review.status !== 'running')
 
   const { game: gameId } = Route.useSearch()
   const stored = useStoredGame(gameId)
   const storedGame = stored.data
   const { load } = game
   useEffect(() => {
-    if (storedGame) load(storedGame.pgn)
+    if (storedGame) load(storedGame.pgn, storedGame.id)
     // `load` only dispatches; it is a new function on every render but always does the same.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storedGame])
@@ -63,7 +90,7 @@ function Analysis() {
     }
   }
 
-  const { cursor, tree, goTo, step, atStart, atEnd } = game
+  const { cursor, goTo, step, atStart, atEnd } = game
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement
@@ -125,7 +152,13 @@ function Analysis() {
             {result ? <span className="text-xs text-muted-foreground">{result}</span> : null}
           </div>
           {hasMoves ? (
-            <MoveList tree={tree} cursor={cursor} onSelect={goTo} />
+            <MoveList
+              tree={tree}
+              cursor={cursor}
+              onSelect={goTo}
+              marks={reviewed?.marks}
+              markLabel={(mark) => t(`analysis.review.${mark}`, { count: 1 })}
+            />
           ) : (
             <p className="text-sm text-muted-foreground">{t('analysis.noMoves')}</p>
           )}
@@ -136,6 +169,61 @@ function Analysis() {
             <Button variant="outline" size="sm" aria-label={t('analysis.last')} disabled={atEnd} onClick={() => step('last')}>»</Button>
           </div>
         </section>
+
+        {hasMoves ? (
+          <section className="flex flex-col gap-3 rounded-lg border p-4" data-testid="review">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-medium">{t('analysis.review.title')}</h2>
+              {review.status === 'running' && review.progress ? (
+                <span className="text-xs text-muted-foreground" role="status">
+                  {t('analysis.review.running', review.progress)}
+                </span>
+              ) : review.status === 'done' ? (
+                <span className="text-xs text-muted-foreground">{t('analysis.review.depth', { depth: review.depth })}</span>
+              ) : (
+                <Button variant="outline" size="sm" onClick={review.start}>
+                  {t('analysis.review.start')}
+                </Button>
+              )}
+            </div>
+            {review.status === 'error' ? <p role="alert" className="text-sm text-destructive">{t('analysis.review.failed')}</p> : null}
+            {review.saveFailed ? <p className="text-xs text-muted-foreground">{t('analysis.review.notSaved')}</p> : null}
+            {review.evals && reviewed ? (
+              <>
+                <EvalGraph
+                  evals={review.evals}
+                  points={reviewed.points}
+                  current={mainline.indexOf(cursor) >= 0 ? mainline.indexOf(cursor) : null}
+                  onSelect={(index) => goTo(mainline[index])}
+                />
+                <table className="w-full text-sm">
+                  <thead className="text-xs text-muted-foreground">
+                    <tr>
+                      <th />
+                      {(['inaccuracy', 'mistake', 'blunder'] as const).map((mark) => (
+                        <th key={mark} scope="col" className="text-right font-normal">
+                          {t(`analysis.review.${mark}`, { count: 2 })}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(['white', 'black'] as const).map((side) => (
+                      <tr key={side} data-testid={`summary-${side}`}>
+                        <th scope="row" className="text-left font-normal">
+                          {game.players[side] ?? t(`analysis.review.${side}`)}
+                        </th>
+                        {(['inaccuracy', 'mistake', 'blunder'] as const).map((mark) => (
+                          <td key={mark} className="text-right font-mono">{reviewed.summary[side][mark]}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            ) : null}
+          </section>
+        ) : null}
 
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => setEngineOn((on) => !on)}>

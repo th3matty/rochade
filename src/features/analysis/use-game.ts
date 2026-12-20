@@ -9,15 +9,19 @@ type State = {
   /** Id of the node whose position is on the board. */
   cursor: number
   players: Players
+  /** Counts loaded games, so results computed for one game are not shown for the next. */
+  version: number
+  /** Id of the library game this tree was loaded from, if any. */
+  sourceId?: string
 }
 
 type Action =
   | { type: 'move'; from: string; to: string }
   | { type: 'goto'; cursor: number }
   | { type: 'step'; to: 'previous' | 'next' | 'first' | 'last' | 'variationBefore' | 'variationAfter' }
-  | { type: 'load'; tree: GameTree; players: Players }
+  | { type: 'load'; tree: GameTree; players: Players; sourceId?: string }
 
-const EMPTY: State = { tree: emptyTree(INITIAL_FEN), cursor: ROOT, players: {} }
+const EMPTY: State = { tree: emptyTree(INITIAL_FEN), cursor: ROOT, players: {}, version: 0 }
 
 function reducer(state: State, action: Action): State {
   const { tree, cursor } = state
@@ -41,7 +45,7 @@ function reducer(state: State, action: Action): State {
       return { ...state, cursor: target }
     }
     case 'load':
-      return { tree: action.tree, cursor: ROOT, players: action.players }
+      return { tree: action.tree, cursor: ROOT, players: action.players, version: state.version + 1, sourceId: action.sourceId }
   }
 }
 
@@ -66,12 +70,14 @@ export function useGame() {
     atStart: node.parent === null,
     atEnd: node.children.length === 0,
     players: state.players,
+    version: state.version,
+    sourceId: state.sourceId,
     move: (from: string, to: string) => dispatch({ type: 'move', from, to }),
     goTo: (cursor: number) => dispatch({ type: 'goto', cursor }),
     step: (to: Extract<Action, { type: 'step' }>['to']) => dispatch({ type: 'step', to }),
-    reset: () => dispatch({ type: 'load', ...EMPTY }),
-    /** Accepts a FEN (one position) or a PGN (a game with its moves). */
-    load: (input: string): LoadResult => {
+    reset: () => dispatch({ type: 'load', tree: EMPTY.tree, players: {} }),
+    /** Accepts a FEN (one position) or a PGN (a game with its moves). `sourceId` names the library game it came from. */
+    load: (input: string, sourceId?: string): LoadResult => {
       const text = input.trim()
       const position = viewPosition(text)
       if (position) {
@@ -83,7 +89,7 @@ export function useGame() {
         return game.error === 'illegal' ? { ok: false, reason: 'illegal', san: game.san, ply: game.ply } : { ok: false, reason: 'invalid' }
       }
       const { white, black, result } = game
-      dispatch({ type: 'load', tree: treeFromGame(game), players: { white, black, result } })
+      dispatch({ type: 'load', tree: treeFromGame(game), players: { white, black, result }, sourceId })
       return { ok: true }
     },
   }

@@ -1,18 +1,22 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { glyphs, moveNumber, ROOT, type GameTree } from './game-tree'
+import { MARK_GLYPH, type Mark } from './review'
 
 type Props = {
   tree: GameTree
   /** Id of the node on the board. */
   cursor: number
   onSelect: (cursor: number) => void
+  /** Review marks by node id; shown after the move as ?!, ? or ??. */
+  marks?: Map<number, Mark>
+  markLabel?: (mark: Mark) => string
 }
 
 /**
  * The game as text: the main line flows, variations are indented beneath the move they replace,
  * comments sit between the moves. The move that led to the current position is highlighted.
  */
-export function MoveList({ tree, cursor, onSelect }: Props) {
+export function MoveList({ tree, cursor, onSelect, marks, markLabel }: Props) {
   const currentRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     currentRef.current?.scrollIntoView({ block: 'nearest' })
@@ -33,6 +37,7 @@ export function MoveList({ tree, cursor, onSelect }: Props) {
     for (let id: number | undefined = first; id !== undefined; id = tree.nodes[id].children.at(0)) {
       const node = tree.nodes[id]
       const current = id === cursor
+      const mark = marks?.get(id)
       if (node.before.length > 0) numberNext = true
       parts.push(comment(`b${id}`, node.before))
       parts.push(
@@ -47,6 +52,11 @@ export function MoveList({ tree, cursor, onSelect }: Props) {
           >
             {node.san}
             {glyphs(node.nags)}
+            {mark ? (
+              <span className="ml-0.5 font-bold" title={markLabel?.(mark)} data-mark={mark}>
+                {MARK_GLYPH[mark]}
+              </span>
+            ) : null}
           </button>
         </span>,
         ' ',
