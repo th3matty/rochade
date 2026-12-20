@@ -269,7 +269,7 @@ The book’s imprint reserves all rights and forbids storing it in a retrieval s
 | Value | Where | Notes |
 | --- | --- | --- |
 | Project URL | `.env.local` as `VITE_SUPABASE_URL`, and Vercel environment variables | Public by design |
-| Publishable (anon) key | `.env.local` as `VITE_SUPABASE_ANON_KEY`, and Vercel environment variables | Public by design; row-level security protects the data |
+| Publishable (anon) key | `.env.local` as `VITE_SUPABASE_PUBLISHABLE_KEY`, and Vercel environment variables | Public by design; row-level security protects the data |
 | Database password and Postgres connection string | Typed into the Supabase CLI prompt when linking the project | Needed only for migrations; never in a `VITE_` variable, the repository or a chat |
 | Service-role key | Not used by the app | Bypasses row-level security; never in the browser |
 
