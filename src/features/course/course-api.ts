@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requireSupabase } from '@/lib/supabase'
 import { readChapterFile, type ChapterImport, type ChapterProblem, type ChapterWarning, type LessonSection } from './chapter-file'
 import type { LessonDiagram } from './lesson'
+import type { Attempt, TestExercise } from './test-mode'
 import { buildCourseMaps, type Chapter, type Course, type CourseMap, type ExerciseInfo } from './course-map'
 
 /** The courses, chapters and exercises tables: the course map and the import of chapter files. */
@@ -167,6 +168,74 @@ export function useSetDiagramVerified(chapterId: string) {
     },
     onError: (_error, _input, context) => queryClient.setQueryData(key, context?.before),
     // The course map counts the positions still to check.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses', 'map'] }),
+  })
+}
+
+export type ChapterTest = { chapter: Chapter; exercises: TestExercise[]; attempts: Attempt[] }
+
+async function loadTest(chapterId: string): Promise<ChapterTest | null> {
+  const db = requireSupabase()
+  const [chapter, exercises] = await Promise.all([
+    db.from('chapters').select(CHAPTER_COLUMNS).eq('id', chapterId).maybeSingle(),
+    db.from('exercises').select('id, label, sort, fen, stars, solution_pgn, page, verified').eq('chapter_id', chapterId).eq('kind', 'test').order('sort'),
+  ])
+  if (chapter.error) throw chapter.error
+  if (exercises.error) throw exercises.error
+  if (!chapter.data) return null
+  const list = exercises.data as TestExercise[]
+  const attempts: Attempt[] = []
+  for (let from = 0; list.length > 0; from += PAGE) {
+    const { data, error } = await db
+      .from('attempts')
+      .select('id, exercise_id, moves, points, seconds, created_at')
+      .in('exercise_id', list.map((exercise) => exercise.id))
+      .order('created_at')
+      .order('id')
+      .range(from, from + PAGE - 1)
+    if (error) throw error
+    attempts.push(...(data as Attempt[]))
+    if (data.length < PAGE) break
+  }
+  return { chapter: chapter.data as Chapter, exercises: list, attempts }
+}
+
+/** A chapter with its test positions and every attempt on them. Null data when the chapter does not exist. */
+export function useChapterTest(chapterId: string) {
+  return useQuery({ queryKey: ['courses', 'test', chapterId], queryFn: () => loadTest(chapterId) })
+}
+
+/** Saves one answer of a test. Attempts are a history: they are only ever added. */
+export function useSaveAttempt(chapterId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { exercise_id: string; moves: string; points: number; seconds: number }) => {
+      const { data, error } = await requireSupabase().from('attempts').insert(input).select('id, exercise_id, moves, points, seconds, created_at').single()
+      if (error) throw error
+      return data as Attempt
+    },
+    onSuccess: (attempt) =>
+      queryClient.setQueryData<ChapterTest | null>(['courses', 'test', chapterId], (test) => (test ? { ...test, attempts: [...test.attempts, attempt] } : test)),
+  })
+}
+
+/** Records whether a test position has been compared with the book; the page shows the change at once. */
+export function useSetExerciseVerified(chapterId: string) {
+  const queryClient = useQueryClient()
+  const key = ['courses', 'test', chapterId]
+  return useMutation({
+    mutationFn: async ({ id, verified }: { id: string; verified: boolean }) => {
+      const { error } = await requireSupabase().from('exercises').update({ verified }).eq('id', id)
+      if (error) throw error
+    },
+    onMutate: ({ id, verified }) => {
+      const before = queryClient.getQueryData<ChapterTest | null>(key)
+      queryClient.setQueryData<ChapterTest | null>(key, (test) =>
+        test ? { ...test, exercises: test.exercises.map((exercise) => (exercise.id === id ? { ...exercise, verified } : exercise)) } : test,
+      )
+      return { before }
+    },
+    onError: (_error, _input, context) => queryClient.setQueryData(key, context?.before),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses', 'map'] }),
   })
 }

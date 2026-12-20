@@ -19,8 +19,10 @@ import { useStoredGame } from '@/features/games/games-api'
 
 export const Route = createFileRoute('/_app/analysis')({
   // ?game=<id> opens a game from the library.
-  validateSearch: (search: Record<string, unknown>): { game?: string } =>
-    typeof search.game === 'string' && search.game ? { game: search.game } : {},
+  validateSearch: (search: Record<string, unknown>): { game?: string; fen?: string } => ({
+    ...(typeof search.game === 'string' && search.game ? { game: search.game } : {}),
+    ...(typeof search.fen === 'string' && search.fen ? { fen: search.fen } : {}),
+  }),
   component: Analysis,
 })
 
@@ -59,7 +61,7 @@ function Analysis() {
   // The live engine rests while a review runs, so the two do not compete for the processor.
   const analysis = useAnalysis(view.fen, engineOn && review.status !== 'running')
 
-  const { game: gameId } = Route.useSearch()
+  const { game: gameId, fen: openFen } = Route.useSearch()
   const stored = useStoredGame(gameId)
   const storedGame = stored.data
   const { load } = game
@@ -68,6 +70,11 @@ function Analysis() {
     // `load` only dispatches; it is a new function on every render but always does the same.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storedGame])
+  // A position handed over by another page, such as a submitted exercise of the book course.
+  useEffect(() => {
+    if (openFen) load(openFen)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openFen])
   const storedMissing = gameId !== undefined && (stored.isError || storedGame === null)
 
   const score = analysis.info ? scoreForWhite(analysis.info.score, view.turn) : null

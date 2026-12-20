@@ -21,6 +21,7 @@ import { Route as AppCourseIndexRouteImport } from './routes/_app/course/index'
 import { Route as AppRepertoireIndexRouteImport } from './routes/_app/repertoire/index'
 import { Route as AppRepertoireIdRouteImport } from './routes/_app/repertoire/$id'
 import { Route as AppCourseIdLessonRouteImport } from './routes/_app/course/$id_.lesson'
+import { Route as AppCourseIdTestRouteImport } from './routes/_app/course/$id_/test'
 import { Route as AppRepertoireIdLearnRouteImport } from './routes/_app/repertoire/$id_.learn'
 
 const AppRoute = AppRouteImport.update({
@@ -82,6 +83,11 @@ const AppCourseIdLessonRoute = AppCourseIdLessonRouteImport.update({
   path: '/course/$id/lesson',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCourseIdTestRoute = AppCourseIdTestRouteImport.update({
+  id: '/course/$id_/test',
+  path: '/course/$id/test',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppRepertoireIdLearnRoute = AppRepertoireIdLearnRouteImport.update({
   id: '/repertoire/$id_/learn',
   path: '/repertoire/$id/learn',
@@ -100,6 +106,7 @@ export interface FileRoutesByFullPath {
   '/course/': typeof AppCourseIndexRoute
   '/repertoire/': typeof AppRepertoireIndexRoute
   '/course/$id/lesson': typeof AppCourseIdLessonRoute
+  '/course/$id/test': typeof AppCourseIdTestRoute
   '/repertoire/$id/learn': typeof AppRepertoireIdLearnRoute
 }
 export interface FileRoutesByTo {
@@ -114,6 +121,7 @@ export interface FileRoutesByTo {
   '/course': typeof AppCourseIndexRoute
   '/repertoire': typeof AppRepertoireIndexRoute
   '/course/$id/lesson': typeof AppCourseIdLessonRoute
+  '/course/$id/test': typeof AppCourseIdTestRoute
   '/repertoire/$id/learn': typeof AppRepertoireIdLearnRoute
 }
 export interface FileRoutesById {
@@ -130,6 +138,7 @@ export interface FileRoutesById {
   '/_app/course/': typeof AppCourseIndexRoute
   '/_app/repertoire/': typeof AppRepertoireIndexRoute
   '/_app/course/$id_/lesson': typeof AppCourseIdLessonRoute
+  '/_app/course/$id_/test': typeof AppCourseIdTestRoute
   '/_app/repertoire/$id_/learn': typeof AppRepertoireIdLearnRoute
 }
 export interface FileRouteTypes {
@@ -146,6 +155,7 @@ export interface FileRouteTypes {
     | '/course/'
     | '/repertoire/'
     | '/course/$id/lesson'
+    | '/course/$id/test'
     | '/repertoire/$id/learn'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
     | '/course'
     | '/repertoire'
     | '/course/$id/lesson'
+    | '/course/$id/test'
     | '/repertoire/$id/learn'
   id:
     | '__root__'
@@ -175,6 +186,7 @@ export interface FileRouteTypes {
     | '/_app/course/'
     | '/_app/repertoire/'
     | '/_app/course/$id_/lesson'
+    | '/_app/course/$id_/test'
     | '/_app/repertoire/$id_/learn'
   fileRoutesById: FileRoutesById
 }
@@ -271,6 +283,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCourseIdLessonRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/course/$id_/test': {
+      id: '/_app/course/$id_/test'
+      path: '/course/$id/test'
+      fullPath: '/course/$id/test'
+      preLoaderRoute: typeof AppCourseIdTestRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/repertoire/$id_/learn': {
       id: '/_app/repertoire/$id_/learn'
       path: '/repertoire/$id/learn'
@@ -290,6 +309,7 @@ interface AppRouteChildren {
   AppCourseIndexRoute: typeof AppCourseIndexRoute
   AppRepertoireIndexRoute: typeof AppRepertoireIndexRoute
   AppCourseIdLessonRoute: typeof AppCourseIdLessonRoute
+  AppCourseIdTestRoute: typeof AppCourseIdTestRoute
   AppRepertoireIdLearnRoute: typeof AppRepertoireIdLearnRoute
 }
 
@@ -302,6 +322,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCourseIndexRoute: AppCourseIndexRoute,
   AppRepertoireIndexRoute: AppRepertoireIndexRoute,
   AppCourseIdLessonRoute: AppCourseIdLessonRoute,
+  AppCourseIdTestRoute: AppCourseIdTestRoute,
   AppRepertoireIdLearnRoute: AppRepertoireIdLearnRoute,
 }
 
