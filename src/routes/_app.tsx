@@ -4,17 +4,34 @@ import { useTranslation } from 'react-i18next'
 import { LanguageSwitch } from '@/components/language-switch'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/auth-context'
+import { useOutboxSync } from '@/features/training/cards-api'
+import { storedUserId } from '@/features/training/offline-cards'
 import { requireSupabase, supabase } from '@/lib/supabase'
 
 /** Everything under this layout requires a session. New signed-in pages go in routes/_app/. */
 export const Route = createFileRoute('/_app')({
   beforeLoad: async () => {
     if (!supabase) return
+    // A stored session opens the app at once. Asking the client first would wait for a session
+    // that has run out to be renewed, which without a connection takes half a minute to give up.
+    // If the server has ended the session, the client removes it and the layout below sends
+    // the user to the login page.
+    if (sessionKept()) return
     const { data } = await supabase.auth.getSession()
     if (!data.session) throw redirect({ to: '/login' })
   },
   component: AppLayout,
 })
+
+/**
+ * A session that has run out is renewed over the network. Where that fails for lack of a
+ * connection, the client reports no session but keeps the stored one for the next try; a
+ * session the server has ended is removed from storage. So a stored session without a live one
+ * means "could not ask", and the app stays open on it.
+ */
+function sessionKept(): boolean {
+  return storedUserId(import.meta.env.VITE_SUPABASE_URL as string | undefined) !== null
+}
 
 const NAV = [
   { to: '/', key: 'home', exact: true },
@@ -30,12 +47,13 @@ const NAV = [
 function AppLayout() {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
+  useOutboxSync()
   const navigate = useNavigate()
   const { session, loading } = useAuth()
 
   // Covers sign-out in another tab and expired sessions.
   useEffect(() => {
-    if (!loading && !session) void navigate({ to: '/login' })
+    if (!loading && !session && !sessionKept()) void navigate({ to: '/login' })
   }, [loading, session, navigate])
 
   const links = NAV.map(({ to, key, exact }) => (

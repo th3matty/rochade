@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useSyncExternalStore } from 'react'
 import { requireSupabase } from '@/lib/supabase'
+import { dueByKind, dueCards, readOutbox, readStoredCards, storeCards, storedUserId, subscribeOutbox, withPending, writeOutbox, type OutboxEntry, type StoredCard } from './offline-cards'
 import { newCardState, review, type CardState, type Rating } from './scheduler'
 
 /** The cards and review_logs tables. */
@@ -67,20 +69,98 @@ export function useCreateCards(kind: CardKind = 'repertoire') {
   })
 }
 
+/** Cards due within this many days are copied to the browser, so training works for that long without a connection. */
+const OFFLINE_DAYS = 14
+const OFFLINE_LIMIT = 3000
+/** How long the server may take before the copy in the browser is used instead, in milliseconds. */
+const SERVER_WAIT = 4000
+
+/** The signed-in account, also without a connection. */
+async function currentUser(): Promise<string | null> {
+  // The stored session answers at once; the client would first try to renew one that has run out.
+  const stored = storedUserId(import.meta.env.VITE_SUPABASE_URL as string | undefined)
+  if (stored) return stored
+  const { data } = await requireSupabase().auth.getSession()
+  return data.session?.user.id ?? null
+}
+
+/** A request that never reached the server, as opposed to one the server refused. */
+function isNetworkError(error: { code?: string } | null): boolean {
+  return error !== null && !error.code
+}
+
+/**
+ * Sends the reviews that wait in the outbox, oldest first. Stops at the first one that cannot
+ * be reached over the network and keeps it and the rest for the next try. A review the server
+ * refuses (its card is gone) is dropped: it can never be stored. Returns how many were sent.
+ */
+export async function flushOutbox(userId: string): Promise<number> {
+  const supabase = requireSupabase()
+  let sent = 0
+  for (;;) {
+    const [entry, ...rest] = readOutbox(userId)
+    if (!entry) return sent
+    const updated = await supabase.from('cards').update(entry.state).eq('id', entry.card_id)
+    if (isNetworkError(updated.error)) return sent
+    // The log carries its own id, so a review that is sent twice is stored once.
+    const logged = updated.error ? updated : await supabase.from('review_logs').upsert({ id: entry.id, card_id: entry.card_id, ...entry.log }, { onConflict: 'id', ignoreDuplicates: true })
+    if (isNetworkError(logged.error)) return sent
+    writeOutbox(userId, rest)
+    if (!logged.error) sent += 1
+  }
+}
+
+/** The cards that are or will soon be due, fetched and copied to the browser; null without a connection. */
+async function refreshStoredCards(userId: string): Promise<StoredCard[] | null> {
+  const until = new Date(Date.now() + OFFLINE_DAYS * 86_400_000).toISOString()
+  const cards: StoredCard[] = []
+  for (let from = 0; from < OFFLINE_LIMIT; from += PAGE) {
+    const { data, error } = await requireSupabase().from('cards').select(CARD_COLUMNS).lte('due', until).order('due').order('id').range(from, from + PAGE - 1)
+    if (isNetworkError(error)) return null
+    if (error) throw error
+    cards.push(...(data as StoredCard[]))
+    if (data.length < PAGE) break
+  }
+  storeCards(userId, cards)
+  return cards
+}
+
+/**
+ * The cards as they stand now: from the server when it can be reached, otherwise from the copy
+ * in this browser. Reviews still waiting to be sent are laid over either. Throws when there is
+ * neither a connection nor a copy.
+ */
+async function loadCards(): Promise<{ cards: StoredCard[]; offline: boolean }> {
+  const userId = await currentUser()
+  if (!userId) throw new Error('Not signed in')
+  const stored = readStoredCards(userId)
+  if (navigator.onLine) {
+    const online = (async () => {
+      await flushOutbox(userId)
+      return refreshStoredCards(userId)
+    })()
+    // A browser can report a connection that carries nothing. With a copy at hand, the server
+    // gets a few seconds; after that the copy answers and the server's answer updates it later.
+    const fresh = stored ? await Promise.race([online, new Promise<null>((resolve) => setTimeout(() => resolve(null), SERVER_WAIT))]) : await online
+    if (fresh) return { cards: withPending(fresh, readOutbox(userId)), offline: false }
+  }
+  if (!stored) throw new Error('No connection, and no cards are stored in this browser yet')
+  return { cards: withPending(stored, readOutbox(userId)), offline: true }
+}
+
+export type DueCards = { cards: Card[]; /** True when the cards come from the copy in this browser. */ offline: boolean }
+
 /** The cards that are due now, oldest first. */
 export function useDueCards() {
   return useQuery({
     queryKey: ['cards', 'due'],
-    queryFn: async () => {
-      const { data, error } = await requireSupabase()
-        .from('cards')
-        .select(CARD_COLUMNS)
-        .lte('due', new Date().toISOString())
-        .order('due')
-        .limit(SESSION_SIZE)
-      if (error) throw error
-      return data as Card[]
+    queryFn: async (): Promise<DueCards> => {
+      const { cards, offline } = await loadCards()
+      return { cards: dueCards(cards, new Date(), SESSION_SIZE) as Card[], offline }
     },
+    // Runs without a connection too: the copy in the browser answers then.
+    networkMode: 'always',
+    retry: false,
     // A training session works on the cards it started with.
     staleTime: Infinity,
     gcTime: 0,
@@ -101,39 +181,67 @@ export function useDueCount() {
   })
 }
 
-/** Reschedules a card after a review and writes the log entry. */
+/**
+ * Reschedules a card after a review. The review goes into the outbox first and is sent from
+ * there, so it is kept when there is no connection and sent when there is one again.
+ */
 export function useReviewCard() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ card, rating }: { card: Card; rating: Rating }) => {
+      const userId = await currentUser()
+      if (!userId) throw new Error('Not signed in')
       const { id, kind: _kind, ref_id: _ref, fen: _fen, answer: _answer, lead_fen: _leadFen, lead_uci: _leadUci, ...state } = card
       const next = review(state, rating, new Date())
-      const supabase = requireSupabase()
-      const updated = await supabase.from('cards').update(next.card).eq('id', id)
-      if (updated.error) throw updated.error
-      const logged = await supabase.from('review_logs').insert({ card_id: id, ...next.log })
-      if (logged.error) throw logged.error
+      const entry: OutboxEntry = { id: crypto.randomUUID(), card_id: id, state: next.card, log: next.log }
+      writeOutbox(userId, [...readOutbox(userId), entry])
+      const stored = readStoredCards(userId)
+      if (stored) storeCards(userId, withPending(stored, [entry]))
+      if (navigator.onLine) await flushOutbox(userId)
     },
+    // Runs without a connection too: the outbox holds the review.
+    networkMode: 'always',
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cards', 'count'] }),
   })
 }
 
+/** How many reviews wait in this browser to be sent. */
+export function useOutboxCount(): number {
+  const userId = storedUserId(import.meta.env.VITE_SUPABASE_URL as string | undefined)
+  return useSyncExternalStore(subscribeOutbox, () => (userId ? readOutbox(userId).length : 0))
+}
+
+/** Sends waiting reviews when the app starts and whenever the connection comes back. Mount once. */
+export function useOutboxSync(): void {
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    let running = false
+    async function sync() {
+      if (running || !navigator.onLine) return
+      running = true
+      try {
+        const userId = await currentUser()
+        if (userId && readOutbox(userId).length > 0 && (await flushOutbox(userId)) > 0) await queryClient.invalidateQueries({ queryKey: ['cards'] })
+      } finally {
+        running = false
+      }
+    }
+    void sync()
+    const onOnline = () => void sync()
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [queryClient])
+}
+
 export type DueByKind = Record<CardKind, number>
 
-/** How many cards are due now, by what they were made from. */
+/** How many cards are due now, by what they were made from. Without a connection the copy in this browser is counted. */
 export function useDueByKind() {
   return useQuery({
     queryKey: ['cards', 'count', 'kinds'],
-    queryFn: async (): Promise<DueByKind> => {
-      const now = new Date().toISOString()
-      const count = async (kind: CardKind) => {
-        const { count: rows, error } = await requireSupabase().from('cards').select('id', { count: 'exact', head: true }).eq('kind', kind).lte('due', now)
-        if (error) throw error
-        return rows ?? 0
-      }
-      const [repertoire, exercise, game] = await Promise.all([count('repertoire'), count('exercise'), count('game')])
-      return { repertoire, exercise, game }
-    },
+    queryFn: async (): Promise<DueByKind> => dueByKind((await loadCards()).cards, new Date()),
+    networkMode: 'always',
+    retry: false,
   })
 }
 

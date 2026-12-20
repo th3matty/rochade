@@ -39,7 +39,9 @@ The app ships the two lite Stockfish 19 builds (about 2 MB each) and picks one p
 
 ## Installed app and offline use
 
-The app can be installed from the browser (Chrome and Edge: the install icon in the address bar; iPhone and iPad: Share > Add to Home Screen). A service worker, written by `scripts/build-sw.mjs` at the end of every build, keeps the app's own files and the two lite engine builds, so the app opens and analyses without a connection. Data still needs a connection: games, repertoires, the book and reviews are loaded from Supabase.
+The app can be installed from the browser (Chrome and Edge: the install icon in the address bar; iPhone and iPad: Share > Add to Home Screen). A service worker, written by `scripts/build-sw.mjs` at the end of every build, keeps the app's own files and the two lite engine builds, so the app opens and analyses without a connection.
+
+Training works offline too. Each time Training or Today is opened with a connection, the cards due within the next 14 days are copied to the browser. Without a connection the due cards come from that copy; every review goes into an outbox in the browser and is sent when the connection is back, each one exactly once. Everything else still needs a connection: games, repertoires and the book are loaded from Supabase.
 
 - A page load asks the network first, so a new deploy shows on the next reload. The new service worker itself takes over once every tab of the app has been closed.
 - The service worker is only registered in a production build, never by `pnpm dev`.

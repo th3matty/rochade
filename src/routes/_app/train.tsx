@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Board, type Arrow } from '@/features/board/board'
 import { playMove, viewPosition, type PositionView, type PromotionPiece } from '@/features/board/position'
-import { useDueCards, useReviewCard, type Card } from '@/features/training/cards-api'
+import { useDueCards, useOutboxCount, useReviewCard, type Card } from '@/features/training/cards-api'
 
 export const Route = createFileRoute('/_app/train')({ component: Train })
 
@@ -29,7 +29,9 @@ function Train() {
   const [resetKey, setResetKey] = useState(0)
   const [stats, setStats] = useState({ known: 0, missed: 0 })
 
-  if (queue === null && due.data) setQueue(due.data.map((card) => ({ card, retry: false })))
+  if (queue === null && due.data) setQueue(due.data.cards.map((card) => ({ card, retry: false })))
+  const waiting = useOutboxCount()
+  const offline = due.data?.offline ?? false
 
   const item = queue?.at(0)
   const card = item?.card
@@ -83,7 +85,7 @@ function Train() {
   }
 
   if (due.isPending) return <p className="text-sm text-muted-foreground">{t('train.loading')}</p>
-  if (due.isError) return <p role="alert" className="text-sm text-destructive">{t('train.loadError')}</p>
+  if (due.isError) return <p role="alert" className="text-sm text-destructive">{t(navigator.onLine ? 'train.loadError' : 'train.noCopy')}</p>
 
   if (!card || !view) {
     const reviewed = stats.known + stats.missed
@@ -98,6 +100,7 @@ function Train() {
         ) : (
           <p className="text-sm">{t('train.nothingDue')}</p>
         )}
+        {waiting > 0 ? <p className="text-sm text-muted-foreground" data-testid="train-waiting">{t('train.waiting', { count: waiting })}</p> : null}
         <Link to="/repertoire" className="text-sm font-medium hover:underline">{t('train.toRepertoire')} ›</Link>
       </div>
     )
@@ -128,6 +131,7 @@ function Train() {
             {phase === 'solved' ? t('train.correct') : t(`${ASK[card.kind]}.${side}`)}
           </p>
           {missed && phase === 'ask' ? <p role="alert" className="text-destructive">{t(WRONG[card.kind], { move: card.answer })}</p> : null}
+          {offline ? <p className="text-muted-foreground" data-testid="train-offline">{t('train.offline')}</p> : null}
           {reviewCard.isError ? <p role="alert" className="text-destructive">{t('train.saveError')}</p> : null}
         </section>
       </aside>

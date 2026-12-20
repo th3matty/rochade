@@ -5,7 +5,7 @@ import { useAuth } from '@/features/auth/auth-context'
 import { useCourseMaps } from '@/features/course/course-api'
 import { lessonRead, lessonStorageKey } from '@/features/course/lesson'
 import { coursePlan, type CoursePlan } from '@/features/today/today'
-import { useDueByKind } from '@/features/training/cards-api'
+import { useDueByKind, useOutboxCount } from '@/features/training/cards-api'
 
 export const Route = createFileRoute('/_app/')({ component: Home })
 
@@ -21,6 +21,7 @@ function Home() {
     () => (maps.data ?? []).filter((map) => map.chapters.length > 0).map((map) => coursePlan(map, (id) => lessonRead(localStorage.getItem(lessonStorageKey(id))))),
     [maps.data],
   )
+  const waiting = useOutboxCount()
   const total = due.data ? due.data.repertoire + due.data.exercise + due.data.game : 0
 
   return (
@@ -50,6 +51,7 @@ function Home() {
               <p className="text-sm">{t('home.nothingDue')}</p>
             )
           ) : null}
+          {waiting > 0 ? <p className="text-xs text-muted-foreground" data-testid="due-waiting">{t('train.waiting', { count: waiting })}</p> : null}
         </section>
 
         {maps.isError ? <p role="alert" className="text-sm text-destructive">{t('home.loadError')}</p> : null}
