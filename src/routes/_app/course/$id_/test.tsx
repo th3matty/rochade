@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { addMove, emptyTree, ROOT, stepFrom, treeFromGame, type GameTree } from '@/features/analysis/game-tree'
@@ -8,9 +8,10 @@ import { useTreeKeys } from '@/features/analysis/use-tree-keys'
 import { Board } from '@/features/board/board'
 import { parsePgnTree, viewPosition, type PromotionPiece } from '@/features/board/position'
 import { solutionGame } from '@/features/course/chapter-file'
-import { useChapterTest, useSaveAttempt, useSetExerciseVerified, type ChapterTest } from '@/features/course/course-api'
+import { useAddExerciseCards, useChapterTest, useSaveAttempt, useSetExerciseVerified, type ChapterTest } from '@/features/course/course-api'
 import { clock } from '@/features/course/lesson'
-import { answerPgn, latestSitting, mainLine, proposePoints, type Attempt, type Sitting, type TestExercise } from '@/features/course/test-mode'
+import { chapterResult } from '@/features/course/score'
+import { answerPgn, latestSitting, mainLine, missedCards, proposePoints, type Attempt, type Sitting, type TestExercise } from '@/features/course/test-mode'
 
 export const Route = createFileRoute('/_app/course/$id_/test')({ component: Test })
 
@@ -37,7 +38,20 @@ function TestRun({ id, test }: { id: string; test: ChapterTest }) {
   const [picked, setPicked] = useState<string | null>(null)
   const firstOpen = exercises.find((exercise) => !sitting.answered.has(exercise.id))
   const current = exercises.find((exercise) => exercise.id === picked) ?? (sitting.complete ? null : firstOpen) ?? null
-  const max = exercises.reduce((sum, exercise) => sum + (exercise.stars ?? 0), 0)
+  const result = useMemo(() => chapterResult(chapter, exercises, attempts), [chapter, exercises, attempts])
+
+  // Missed exercises go into the review queue: after an answer is saved, and when a missed
+  // position is marked as compared with the book. Each set of cards is sent once.
+  const missed = useMemo(() => missedCards(exercises, attempts), [exercises, attempts])
+  const addCards = useAddExerciseCards()
+  const { mutate: sendCards } = addCards
+  const sent = useRef('')
+  useEffect(() => {
+    const key = missed.map((card) => card.ref_id).join(' ')
+    if (!key || key === sent.current) return
+    sent.current = key
+    sendCards(missed)
+  }, [missed, sendCards])
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
@@ -90,7 +104,26 @@ function TestRun({ id, test }: { id: string; test: ChapterTest }) {
       ) : sitting.complete ? (
         <section className="flex max-w-prose flex-col items-start gap-2 rounded-lg border p-6" data-testid="test-summary">
           <h2 className="text-lg font-medium">{t('test.finished')}</h2>
-          <p className="text-sm">{t('test.total', { points: sitting.points, max })}</p>
+          {result.finished ? (
+            <>
+              <p className="text-sm">
+                {t('test.total', { points: result.finished.points, max: result.finished.max })}
+                {result.finished.grade ? <strong className={`ml-1 ${result.finished.grade === 'fail' ? 'text-destructive' : ''}`} data-grade={result.finished.grade}>{t(`test.grade.${result.finished.grade}`)}</strong> : null}
+              </p>
+              {chapter.pass_mark !== null ? (
+                <p className="text-sm text-muted-foreground">
+                  {[
+                    chapter.excellent !== null ? t('test.mark', { name: t('test.grade.excellent'), points: chapter.excellent }) : null,
+                    chapter.good !== null ? t('test.mark', { name: t('test.grade.good'), points: chapter.good }) : null,
+                    t('test.mark', { name: t('test.grade.pass'), points: chapter.pass_mark }),
+                  ].filter(Boolean).join(' · ')}
+                </p>
+              ) : null}
+              {result.finished.grade === 'fail' ? <p className="text-sm">{t('test.failed')}</p> : null}
+            </>
+          ) : null}
+          {missed.length > 0 ? <p className="text-sm">{t('test.cards', { count: missed.length })} <Link to="/train" className="font-medium hover:underline">{t('test.toTraining')} ›</Link></p> : null}
+          {addCards.isError ? <p role="alert" className="text-sm text-destructive">{t('test.cardsError')}</p> : null}
           <p className="text-sm text-muted-foreground">{t('test.repeatHint')}</p>
           <Button size="sm" variant="outline" onClick={() => {
             setPicked(null)

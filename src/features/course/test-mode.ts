@@ -1,5 +1,6 @@
 import { ROOT, type GameTree } from '@/features/analysis/game-tree'
 import { writePgn, type ExportMove, type ParsedGame, type ParsedMove } from '@/features/board/position'
+import { solutionGame } from './chapter-file'
 
 /** Pure logic of test mode: sittings, the points an answer earns by itself, and the answer as PGN. */
 
@@ -100,4 +101,26 @@ export function answerPgn(tree: GameTree): string {
   const root = tree.nodes[ROOT]
   if (root.children.length === 0) return ''
   return writePgn({ SetUp: '1', FEN: root.fen }, moves(root.children))
+}
+
+/** What a review card for an exercise holds: the position, and the first move of the solution as the answer. */
+export type ExerciseCard = { ref_id: string; fen: string; answer: string; lead_fen: null; lead_uci: null }
+
+/**
+ * Cards for the exercises that were missed: those whose latest attempt earned fewer points than
+ * the exercise is worth. Only positions that were compared with the book get a card, so a
+ * misread diagram never reaches the review queue.
+ */
+export function missedCards(exercises: TestExercise[], attempts: Attempt[]): ExerciseCard[] {
+  const latest = new Map<string, Attempt>()
+  for (const attempt of [...attempts].sort((a, b) => a.created_at.localeCompare(b.created_at))) latest.set(attempt.exercise_id, attempt)
+  const cards: ExerciseCard[] = []
+  for (const exercise of exercises) {
+    const attempt = latest.get(exercise.id)
+    if (!attempt || !exercise.verified || attempt.points >= (exercise.stars ?? 0)) continue
+    const solution = solutionGame(exercise.fen, exercise.solution_pgn)
+    if ('error' in solution) continue
+    cards.push({ ref_id: exercise.id, fen: exercise.fen, answer: solution.moves[0].san, lead_fen: null, lead_uci: null })
+  }
+  return cards
 }

@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requireSupabase } from '@/lib/supabase'
 import { readChapterFile, type ChapterImport, type ChapterProblem, type ChapterWarning, type LessonSection } from './chapter-file'
 import type { LessonDiagram } from './lesson'
-import type { Attempt, TestExercise } from './test-mode'
+import { insertCards } from '@/features/training/cards-api'
+import type { Attempt, ExerciseCard, TestExercise } from './test-mode'
 import { buildCourseMaps, type Chapter, type Course, type CourseMap, type ExerciseInfo } from './course-map'
 
 /** The courses, chapters and exercises tables: the course map and the import of chapter files. */
@@ -28,7 +29,7 @@ async function listExerciseInfo(): Promise<ExerciseInfo[]> {
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await requireSupabase()
       .from('exercises')
-      .select('id, chapter_id, kind, verified')
+      .select('id, chapter_id, kind, verified, stars')
       .order('created_at')
       .order('id')
       .range(from, from + PAGE - 1)
@@ -38,9 +39,25 @@ async function listExerciseInfo(): Promise<ExerciseInfo[]> {
   }
 }
 
+const ATTEMPT_COLUMNS = 'id, exercise_id, moves, points, seconds, created_at'
+
+/** Every attempt, or those on the given exercises, oldest first. */
+async function listAttempts(exerciseIds?: string[]): Promise<Attempt[]> {
+  const rows: Attempt[] = []
+  if (exerciseIds?.length === 0) return rows
+  for (let from = 0; ; from += PAGE) {
+    let query = requireSupabase().from('attempts').select(ATTEMPT_COLUMNS)
+    if (exerciseIds) query = query.in('exercise_id', exerciseIds)
+    const { data, error } = await query.order('created_at').order('id').range(from, from + PAGE - 1)
+    if (error) throw error
+    rows.push(...(data as Attempt[]))
+    if (data.length < PAGE) return rows
+  }
+}
+
 async function loadCourseMaps(): Promise<CourseMap[]> {
-  const [courses, chapters, exercises] = await Promise.all([listCourses(), listChapters(), listExerciseInfo()])
-  return buildCourseMaps(courses, chapters, exercises)
+  const [courses, chapters, exercises, attempts] = await Promise.all([listCourses(), listChapters(), listExerciseInfo(), listAttempts()])
+  return buildCourseMaps(courses, chapters, exercises, attempts)
 }
 
 export function useCourseMaps() {
@@ -184,19 +201,7 @@ async function loadTest(chapterId: string): Promise<ChapterTest | null> {
   if (exercises.error) throw exercises.error
   if (!chapter.data) return null
   const list = exercises.data as TestExercise[]
-  const attempts: Attempt[] = []
-  for (let from = 0; list.length > 0; from += PAGE) {
-    const { data, error } = await db
-      .from('attempts')
-      .select('id, exercise_id, moves, points, seconds, created_at')
-      .in('exercise_id', list.map((exercise) => exercise.id))
-      .order('created_at')
-      .order('id')
-      .range(from, from + PAGE - 1)
-    if (error) throw error
-    attempts.push(...(data as Attempt[]))
-    if (data.length < PAGE) break
-  }
+  const attempts = await listAttempts(list.map((exercise) => exercise.id))
   return { chapter: chapter.data as Chapter, exercises: list, attempts }
 }
 
@@ -210,12 +215,15 @@ export function useSaveAttempt(chapterId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (input: { exercise_id: string; moves: string; points: number; seconds: number }) => {
-      const { data, error } = await requireSupabase().from('attempts').insert(input).select('id, exercise_id, moves, points, seconds, created_at').single()
+      const { data, error } = await requireSupabase().from('attempts').insert(input).select(ATTEMPT_COLUMNS).single()
       if (error) throw error
       return data as Attempt
     },
-    onSuccess: (attempt) =>
-      queryClient.setQueryData<ChapterTest | null>(['courses', 'test', chapterId], (test) => (test ? { ...test, attempts: [...test.attempts, attempt] } : test)),
+    onSuccess: (attempt) => {
+      queryClient.setQueryData<ChapterTest | null>(['courses', 'test', chapterId], (test) => (test ? { ...test, attempts: [...test.attempts, attempt] } : test))
+      // The course map shows the chapter's result.
+      void queryClient.invalidateQueries({ queryKey: ['courses', 'map'] })
+    },
   })
 }
 
@@ -237,5 +245,14 @@ export function useSetExerciseVerified(chapterId: string) {
     },
     onError: (_error, _input, context) => queryClient.setQueryData(key, context?.before),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses', 'map'] }),
+  })
+}
+
+/** Puts the missed exercises into the review queue. Cards that exist already keep their schedule. */
+export function useAddExerciseCards() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (cards: ExerciseCard[]) => insertCards('exercise', cards),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cards'] }),
   })
 }

@@ -121,9 +121,9 @@ function Train() {
         <section className="flex flex-col gap-2 rounded-lg border p-4 text-sm" data-testid="train">
           <p className="text-muted-foreground">{t('train.left', { count: queue?.length ?? 0 })}</p>
           <p className="font-medium" role="status">
-            {phase === 'solved' ? t('train.correct') : t(`train.yourMove.${side}`)}
+            {phase === 'solved' ? t('train.correct') : t(card.kind === 'repertoire' ? `train.yourMove.${side}` : `train.bestMove.${side}`)}
           </p>
-          {missed && phase === 'ask' ? <p role="alert" className="text-destructive">{t('train.wrong', { move: card.answer })}</p> : null}
+          {missed && phase === 'ask' ? <p role="alert" className="text-destructive">{t(card.kind === 'repertoire' ? 'train.wrong' : 'train.wrongSolution', { move: card.answer })}</p> : null}
           {reviewCard.isError ? <p role="alert" className="text-destructive">{t('train.saveError')}</p> : null}
         </section>
       </aside>

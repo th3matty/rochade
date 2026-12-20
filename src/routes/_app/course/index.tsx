@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useCourseMaps } from '@/features/course/course-api'
 import { ImportChapter } from '@/features/course/import-chapter'
 import { AREAS, type Area, type Chapter, type ChapterContent, type CourseMap } from '@/features/course/course-map'
+import type { ChapterResult } from '@/features/course/score'
 
 export const Route = createFileRoute('/_app/course/')({ component: Courses })
 
@@ -59,15 +60,15 @@ function CourseSection({ map }: { map: CourseMap }) {
         </ul>
       </div>
       <ol className="grid grid-cols-4 gap-3">
-        {map.chapters.map(({ chapter, content }) => (
-          <ChapterCard key={chapter.id} chapter={chapter} content={content} />
+        {map.chapters.map(({ chapter, content, result }) => (
+          <ChapterCard key={chapter.id} chapter={chapter} content={content} result={result} />
         ))}
       </ol>
     </section>
   )
 }
 
-function ChapterCard({ chapter, content }: { chapter: Chapter; content: ChapterContent }) {
+function ChapterCard({ chapter, content, result }: { chapter: Chapter; content: ChapterContent; result: ChapterResult }) {
   const { t } = useTranslation()
   const hasContent = content.lesson + content.test > 0
   return (
@@ -86,6 +87,13 @@ function ChapterCard({ chapter, content }: { chapter: Chapter; content: ChapterC
             ].filter(Boolean).join(' · ')
           : t('course.noPositions')}
       </p>
+      {result.finished ? (
+        <p className={`text-xs font-medium ${result.finished.grade === 'fail' ? 'text-destructive' : ''}`} data-testid="chapter-result" data-grade={result.finished.grade ?? ''}>
+          {t('course.result', { points: result.finished.points, max: result.finished.max })}
+          {result.finished.grade ? ` · ${t(result.finished.grade === 'fail' ? 'course.repeat' : `test.grade.${result.finished.grade}`)}` : ''}
+        </p>
+      ) : null}
+      {result.open !== null ? <p className="text-xs text-muted-foreground">{t('course.testOpen', { done: result.open, total: result.total })}</p> : null}
       {hasContent ? (
         <div className="flex gap-3 text-xs font-medium">
           {content.lesson > 0 ? <Link to="/course/$id/lesson" params={{ id: chapter.id }} className="hover:underline">{t('lesson.open')} ›</Link> : null}

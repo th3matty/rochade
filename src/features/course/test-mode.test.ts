@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addMove, emptyTree, ROOT, treeFromGame } from '@/features/analysis/game-tree'
 import { parsePgnTree } from '@/features/board/position'
 import { solutionGame } from './chapter-file'
-import { answerPgn, latestSitting, mainLine, proposePoints, splitSittings, type Attempt, type TestExercise } from './test-mode'
+import { answerPgn, latestSitting, mainLine, missedCards, proposePoints, splitSittings, type Attempt, type TestExercise } from './test-mode'
 
 let clock = 0
 function attempt(exercise_id: string, points = 0): Attempt {
@@ -100,5 +100,23 @@ describe('answerPgn and mainLine', () => {
   it('is empty when no move was entered', () => {
     expect(answerPgn(emptyTree(fen))).toBe('')
     expect(mainLine(emptyTree(fen))).toEqual([])
+  })
+})
+
+describe('missedCards', () => {
+  const fen = '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1'
+  const test = (id: string, verified = true): TestExercise => ({ id, label: id, sort: 0, fen, stars: 2, solution_pgn: '1.Rd8 {[%pts 2]}', page: null, verified })
+
+  it('makes a card for an exercise that earned fewer points than it is worth, with the first solution move as written by the rules', () => {
+    expect(missedCards([test('a'), test('b')], [attempt('a', 1), attempt('b', 2)])).toEqual([{ ref_id: 'a', fen, answer: 'Rd8#', lead_fen: null, lead_uci: null }])
+  })
+
+  it('goes by the latest attempt', () => {
+    expect(missedCards([test('a')], [attempt('a', 0), attempt('a', 2)])).toEqual([])
+    expect(missedCards([test('a')], [attempt('a', 2), attempt('a', 0)]).length).toBe(1)
+  })
+
+  it('leaves out exercises that were not attempted or not compared with the book', () => {
+    expect(missedCards([test('a'), test('b', false)], [attempt('b', 0)])).toEqual([])
   })
 })

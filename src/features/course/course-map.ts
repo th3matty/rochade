@@ -1,3 +1,6 @@
+import { chapterResult, type ChapterResult } from './score'
+import type { Attempt } from './test-mode'
+
 /** Pure logic of the course map: the areas a chapter can belong to and what a chapter holds. */
 
 export const AREAS = ['tactics', 'positional', 'strategy', 'calculation', 'opening', 'endgame'] as const
@@ -20,7 +23,7 @@ export type Chapter = {
 }
 
 export type ExerciseKind = 'lesson' | 'test'
-export type ExerciseInfo = { id: string; chapter_id: string; kind: ExerciseKind; verified: boolean }
+export type ExerciseInfo = { id: string; chapter_id: string; kind: ExerciseKind; verified: boolean; stars: number | null }
 
 /** How many lesson diagrams and test positions a chapter has, and how many still await checking. */
 export type ChapterContent = { lesson: number; test: number; unverified: number }
@@ -38,16 +41,33 @@ export function contentByChapter(exercises: ExerciseInfo[]): Map<string, Chapter
   return byChapter
 }
 
-export type CourseMap = { course: Course; chapters: { chapter: Chapter; content: ChapterContent }[] }
+function groupBy<Item, Key>(items: Item[], keyOf: (item: Item) => Key): Map<Key, Item[]> {
+  const groups = new Map<Key, Item[]>()
+  for (const item of items) {
+    const group = groups.get(keyOf(item))
+    if (group) group.push(item)
+    else groups.set(keyOf(item), [item])
+  }
+  return groups
+}
+
+export type CourseMap = { course: Course; chapters: { chapter: Chapter; content: ChapterContent; result: ChapterResult }[] }
 
 /** Every course with its chapters in book order; a course without chapters is still listed. */
-export function buildCourseMaps(courses: Course[], chapters: Chapter[], exercises: ExerciseInfo[]): CourseMap[] {
+export function buildCourseMaps(courses: Course[], chapters: Chapter[], exercises: ExerciseInfo[], attempts: Attempt[] = []): CourseMap[] {
   const content = contentByChapter(exercises)
+  const tests = groupBy(exercises.filter((exercise) => exercise.kind === 'test'), (exercise) => exercise.chapter_id)
+  const chapterOf = new Map(exercises.map((exercise) => [exercise.id, exercise.chapter_id]))
+  const tried = groupBy(attempts, (attempt) => chapterOf.get(attempt.exercise_id))
   return courses.map((course) => ({
     course,
     chapters: chapters
       .filter((chapter) => chapter.course_id === course.id)
       .sort((a, b) => a.number - b.number)
-      .map((chapter) => ({ chapter, content: content.get(chapter.id) ?? { ...EMPTY } })),
+      .map((chapter) => ({
+        chapter,
+        content: content.get(chapter.id) ?? { ...EMPTY },
+        result: chapterResult(chapter, tests.get(chapter.id) ?? [], tried.get(chapter.id) ?? []),
+      })),
   }))
 }

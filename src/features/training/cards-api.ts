@@ -4,8 +4,12 @@ import { newCardState, review, type CardState, type Rating } from './scheduler'
 
 /** The cards and review_logs tables. */
 
+export type CardKind = 'repertoire' | 'exercise' | 'game'
+
 export type Card = CardState & {
   id: string
+  /** What the card was made from. */
+  kind: CardKind
   ref_id: string
   /** The position to solve. */
   fen: string
@@ -19,7 +23,7 @@ export type Card = CardState & {
 export type NewCard = Pick<Card, 'ref_id' | 'fen' | 'answer' | 'lead_fen' | 'lead_uci'>
 
 const CARD_COLUMNS =
-  'id, ref_id, fen, answer, lead_fen, lead_uci, due, stability, difficulty, scheduled_days, learning_steps, state, reps, lapses, last_review'
+  'id, kind, ref_id, fen, answer, lead_fen, lead_uci, due, stability, difficulty, scheduled_days, learning_steps, state, reps, lapses, last_review'
 // Supabase returns at most 1000 rows per request by default.
 const PAGE = 1000
 /** More than one sitting needs; the rest is due again when the page is opened next. */
@@ -45,15 +49,19 @@ export function useLearnedRefs() {
   return useQuery({ queryKey: ['cards', 'refs'], queryFn: learnedRefs })
 }
 
-export function useCreateCards() {
+/** Adds new cards, due at once. A card that already exists keeps its schedule. */
+export async function insertCards(kind: CardKind, cards: NewCard[]): Promise<void> {
+  if (cards.length === 0) return
+  const now = new Date()
+  const rows = cards.map((card) => ({ kind, ...card, ...newCardState(now) }))
+  const { error } = await requireSupabase().from('cards').upsert(rows, { onConflict: 'user_id,kind,ref_id', ignoreDuplicates: true })
+  if (error) throw error
+}
+
+export function useCreateCards(kind: CardKind = 'repertoire') {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (cards: NewCard[]) => {
-      const now = new Date()
-      const rows = cards.map((card) => ({ kind: 'repertoire', ...card, ...newCardState(now) }))
-      const { error } = await requireSupabase().from('cards').upsert(rows, { onConflict: 'user_id,kind,ref_id', ignoreDuplicates: true })
-      if (error) throw error
-    },
+    mutationFn: (cards: NewCard[]) => insertCards(kind, cards),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cards'] }),
   })
 }
@@ -97,7 +105,7 @@ export function useReviewCard() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ card, rating }: { card: Card; rating: Rating }) => {
-      const { id, ref_id: _ref, fen: _fen, answer: _answer, lead_fen: _leadFen, lead_uci: _leadUci, ...state } = card
+      const { id, kind: _kind, ref_id: _ref, fen: _fen, answer: _answer, lead_fen: _leadFen, lead_uci: _leadUci, ...state } = card
       const next = review(state, rating, new Date())
       const supabase = requireSupabase()
       const updated = await supabase.from('cards').update(next.card).eq('id', id)
