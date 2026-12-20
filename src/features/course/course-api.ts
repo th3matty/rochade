@@ -124,26 +124,43 @@ async function storeChapter({ course, chapter, positions }: ChapterImport): Prom
   return gone.length
 }
 
-/** Reads a chapter file and, when it has no problems, stores the chapter. */
-export function useImportChapter() {
+export type ChapterFileOutcome = { name: string; outcome: ChapterImportOutcome | { ok: false; failed: string } }
+
+/** Reads chapter files one after the other and stores every chapter that has no problems. */
+export function useImportChapters() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (text: string): Promise<ChapterImportOutcome> => {
-      const read = readChapterFile(text)
-      if (!read.ok) return read
-      const removed = await storeChapter(read.chapter)
-      const diagrams = read.chapter.positions.filter((position) => position.kind === 'lesson').length
-      return {
-        ok: true,
-        number: read.chapter.chapter.number,
-        title: read.chapter.chapter.title,
-        diagrams,
-        exercises: read.chapter.positions.length - diagrams,
-        removed,
-        warnings: read.warnings,
+    mutationFn: async (files: { name: string; text: string }[]): Promise<ChapterFileOutcome[]> => {
+      const outcomes: ChapterFileOutcome[] = []
+      for (const { name, text } of files) {
+        const read = readChapterFile(text)
+        if (!read.ok) {
+          outcomes.push({ name, outcome: read })
+          continue
+        }
+        try {
+          const removed = await storeChapter(read.chapter)
+          const diagrams = read.chapter.positions.filter((position) => position.kind === 'lesson').length
+          outcomes.push({
+            name,
+            outcome: {
+              ok: true,
+              number: read.chapter.chapter.number,
+              title: read.chapter.chapter.title,
+              diagrams,
+              exercises: read.chapter.positions.length - diagrams,
+              removed,
+              warnings: read.warnings,
+            },
+          })
+        } catch (error) {
+          // One chapter that cannot be stored does not stop the others.
+          outcomes.push({ name, outcome: { ok: false, failed: error instanceof Error ? error.message : String(error) } })
+        }
       }
+      return outcomes
     },
-    // Also after a failure: part of the chapter may have been stored.
+    // Also after a failure: part of a chapter may have been stored.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['courses'] }),
   })
 }

@@ -2,23 +2,22 @@ import { useRef, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import type { ChapterProblem, ChapterWarning } from './chapter-file'
-import { useImportChapter } from './course-api'
+import { useImportChapters } from './course-api'
 
-/** Picks a chapter file, imports it, and says what was stored or why the file was refused. */
+/** Picks chapter files, imports them, and says for each what was stored or why it was refused. */
 export function ImportChapter() {
   const { t } = useTranslation()
   const fileInput = useRef<HTMLInputElement>(null)
-  const importChapter = useImportChapter()
-  const outcome = importChapter.data
+  const importChapters = useImportChapters()
 
-  async function onFile(event: ChangeEvent<HTMLInputElement>) {
+  async function onFiles(event: ChangeEvent<HTMLInputElement>) {
     const input = event.target
-    const file = input.files?.[0]
-    if (!file) return
-    const text = await file.text()
+    const files = Array.from(input.files ?? []).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    if (files.length === 0) return
+    const read = await Promise.all(files.map(async (file) => ({ name: file.name, text: await file.text() })))
     // Lets the same file be picked again after fixing it.
     input.value = ''
-    importChapter.mutate(text)
+    importChapters.mutate(read)
   }
 
   function describe(issue: ChapterProblem | ChapterWarning): string {
@@ -33,39 +32,50 @@ export function ImportChapter() {
           <h2 className="text-sm font-medium">{t('course.importTitle')}</h2>
           <p className="text-sm text-muted-foreground">{t('course.importHint')}</p>
         </div>
-        <Button size="sm" disabled={importChapter.isPending} onClick={() => fileInput.current?.click()}>
+        <Button size="sm" disabled={importChapters.isPending} onClick={() => fileInput.current?.click()}>
           {t('course.chooseFile')}
         </Button>
-        <input ref={fileInput} type="file" accept=".json,application/json" hidden data-testid="chapter-file" onChange={(event) => void onFile(event)} />
+        <input ref={fileInput} type="file" accept=".json,application/json" multiple hidden data-testid="chapter-file" onChange={(event) => void onFiles(event)} />
       </div>
 
-      {importChapter.isPending ? <p className="text-sm text-muted-foreground">{t('course.importing')}</p> : null}
-      {importChapter.isError ? (
+      {importChapters.isPending ? <p className="text-sm text-muted-foreground">{t('course.importing')}</p> : null}
+      {importChapters.isError ? (
         <p role="alert" className="text-sm text-destructive">
-          {t('course.importError')} <span className="text-xs">({importChapter.error.message})</span>
+          {t('course.importError')} <span className="text-xs">({importChapters.error.message})</span>
         </p>
       ) : null}
-      {outcome?.ok ? (
-        <div role="status" className="text-sm" data-testid="import-outcome">
-          <p>
-            {t('course.imported', { number: outcome.number, title: outcome.title })}{' '}
-            {t('course.diagrams', { count: outcome.diagrams })} · {t('course.exercises', { count: outcome.exercises })}
-            {outcome.removed > 0 ? ` · ${t('course.removed', { count: outcome.removed })}` : ''}
-          </p>
-          {outcome.warnings.length > 0 ? (
-            <ul className="mt-1 list-disc pl-5 text-amber-700 dark:text-amber-400">
-              {outcome.warnings.map((warning, index) => <li key={index}>{describe(warning)}</li>)}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-      {outcome && !outcome.ok ? (
-        <div role="alert" className="text-sm" data-testid="import-problems">
-          <p className="text-destructive">{t('course.refused', { count: outcome.problems.length })}</p>
-          <ul className="mt-1 list-disc pl-5">
-            {outcome.problems.map((problem, index) => <li key={index}>{describe(problem)}</li>)}
-          </ul>
-        </div>
+      {importChapters.data ? (
+        <ul className="flex flex-col gap-2 text-sm" data-testid="import-outcomes">
+          {importChapters.data.map(({ name, outcome }) => (
+            <li key={name}>
+              {outcome.ok ? (
+                <div role="status" data-testid="import-outcome">
+                  <p>
+                    {t('course.imported', { number: outcome.number, title: outcome.title })}{' '}
+                    {t('course.diagrams', { count: outcome.diagrams })} · {t('course.exercises', { count: outcome.exercises })}
+                    {outcome.removed > 0 ? ` · ${t('course.removed', { count: outcome.removed })}` : ''}
+                  </p>
+                  {outcome.warnings.length > 0 ? (
+                    <ul className="mt-1 list-disc pl-5 text-amber-700 dark:text-amber-400">
+                      {outcome.warnings.map((warning, index) => <li key={index}>{describe(warning)}</li>)}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : 'failed' in outcome ? (
+                <p role="alert" className="text-destructive" data-testid="import-problems">
+                  {name}: {t('course.importError')} <span className="text-xs">({outcome.failed})</span>
+                </p>
+              ) : (
+                <div role="alert" data-testid="import-problems">
+                  <p className="text-destructive">{name}: {t('course.refused', { count: outcome.problems.length })}</p>
+                  <ul className="mt-1 list-disc pl-5">
+                    {outcome.problems.map((problem, index) => <li key={index}>{describe(problem)}</li>)}
+                  </ul>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
       ) : null}
     </section>
   )

@@ -1,5 +1,5 @@
 // A relative path with its extension, so that scripts/check-chapter.ts can load this module with plain Node.
-import { parsePgnTree, viewPosition, type ParsedGame, type ParsedMove, type PgnFailure } from '../board/position.ts'
+import { checkMarks, parsePgnTree, viewPosition, type ParsedGame, type ParsedMove, type PgnFailure } from '../board/position.ts'
 import type { Area, ExerciseKind } from './course-map'
 
 /**
@@ -58,6 +58,7 @@ export type ChapterProblem =
 export type ChapterWarning =
   | { code: 'points'; label: string; stars: number; points: number }
   | { code: 'maxPoints'; max: number; stars: number }
+  | { code: 'mark'; kind: ExerciseKind; label: string; written: string; actual: string }
 
 export type ChapterFileRead =
   | { ok: true; chapter: ChapterImport; warnings: ChapterWarning[] }
@@ -65,7 +66,11 @@ export type ChapterFileRead =
 
 /** Reads a solution as a move tree from its position; the movetext alone carries no position. */
 export function solutionGame(fen: string, solution: string): ParsedGame | PgnFailure {
-  return parsePgnTree(`[SetUp "1"]\n[FEN "${fen}"]\n\n${solution}\n`)
+  return parsePgnTree(solutionPgn(fen, solution))
+}
+
+function solutionPgn(fen: string, solution: string): string {
+  return `[SetUp "1"]\n[FEN "${fen}"]\n\n${solution}\n`
 }
 
 const SAN = /^(?:[NBRQK]?[a-h]?[1-8]?x?[a-h][1-8](?:=[NBRQ])?|O-O(?:-O)?)[+#]?[!?]{0,2}$/
@@ -206,9 +211,12 @@ export function readChapterFile(text: string): ChapterFileRead {
         const game = solutionGame(view.fen, solution)
         if ('error' in game) {
           problems.push(game.error === 'illegal' ? { code: 'illegal', kind, label, san: game.san } : { code: 'noSolution', kind, label })
-        } else if (stars !== null) {
-          const points = mainLinePoints(game)
-          if (points !== stars) warnings.push({ code: 'points', label, stars, points })
+        } else {
+          for (const mark of checkMarks(solutionPgn(view.fen, solution))) warnings.push({ code: 'mark', kind, label, ...mark })
+          if (stars !== null) {
+            const points = mainLinePoints(game)
+            if (points !== stars) warnings.push({ code: 'points', label, stars, points })
+          }
         }
       } else if (kind === 'test') {
         // A lesson diagram may only illustrate the notes; a test position needs its answer.
@@ -290,6 +298,8 @@ export function describeIssue(issue: ChapterProblem | ChapterWarning): string {
       return `Lesson section "${issue.heading}" names diagram ${issue.label}, which the file does not have.`
     case 'points':
       return `Exercise ${issue.label}: ${issue.stars} stars, but the points on the main line add up to ${issue.points}.`
+    case 'mark':
+      return `${name(issue.kind, issue.label)}: ${issue.written} is written, but in this position the move is ${issue.actual}.`
     case 'maxPoints':
       return `The scoring table says ${issue.max} points, but the stars add up to ${issue.stars}.`
   }

@@ -256,6 +256,7 @@ function Solve({ chapterId, exercise, onSaved }: SolveProps) {
           <input type="checkbox" checked={exercise.verified} onChange={(event) => setVerified.mutate({ id: exercise.id, verified: event.target.checked })} />
           {t('lesson.verified')}
         </label>
+        <p className="text-xs text-muted-foreground">{t('lesson.verifiedHint')}</p>
         {setVerified.isError ? <p role="alert" className="text-sm text-destructive">{t('lesson.saveError')}</p> : null}
       </aside>
     </div>

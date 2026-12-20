@@ -196,6 +196,34 @@ export function parsePgnTrees(pgn: string): (ParsedGame | PgnFailure)[] {
   return parsePgn(pgn).map(readGame)
 }
 
+/** A move whose check or mate mark as written differs from what the rules give, e.g. "Rd8#" that is only a check. */
+export type MarkMismatch = { written: string; actual: string }
+
+/**
+ * Compares the "+" and "#" written in a PGN with the position. A wrong mark is the trace of a
+ * position that was set up wrongly, even where every move is still legal. Moves that cannot be
+ * played are left to the PGN reader.
+ */
+export function checkMarks(pgn: string): MarkMismatch[] {
+  const game = parsePgn(pgn).at(0)
+  if (!game) return []
+  const setup = startingPosition(game.headers)
+  if (setup.isErr) return []
+  const mismatches: MarkMismatch[] = []
+  const walk = (node: Node<PgnNodeData>, position: Chess) => {
+    for (const child of node.children) {
+      const move = parseSan(position, child.data.san)
+      if (!move) continue
+      const after = position.clone()
+      const actual = makeSanAndPlay(after, move)
+      if (actual !== child.data.san) mismatches.push({ written: child.data.san, actual })
+      walk(child, after)
+    }
+  }
+  walk(game.moves, setup.value as Chess)
+  return mismatches
+}
+
 /** A move to write out; `children[0]` continues the line, the rest become variations. */
 export type ExportMove = { san: string; comments: string[]; nags: number[]; shapes: Shape[]; children: ExportMove[] }
 

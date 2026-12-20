@@ -193,6 +193,7 @@ function DiagramStep({ chapterId, diagram, heading, shown, onShow }: DiagramStep
           />
           {t('lesson.verified')}
         </label>
+        <p className="text-xs text-muted-foreground">{t('lesson.verifiedHint')}</p>
         {setVerified.isError ? <p role="alert" className="text-sm text-destructive">{t('lesson.saveError')}</p> : null}
       </aside>
     </div>

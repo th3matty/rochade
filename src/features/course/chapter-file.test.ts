@@ -81,6 +81,12 @@ describe('readChapterFile', () => {
     expect(result).toMatchObject({ ok: true, warnings: [{ code: 'points', label: '1-3', stars: 3, points: 2 }, { code: 'maxPoints', max: 4, stars: 5 }] })
   })
 
+  it('warns when a written check or mate mark does not fit the position', () => {
+    // The king gets a flight square on h7, so the written mate is only a check.
+    const result = read((file) => { file.chapter.exercises[0].fen = '6k1/5pp1/7p/8/8/8/5PPP/3R2K1 w - - 0 1' })
+    expect(result).toMatchObject({ ok: true, warnings: [{ code: 'mark', kind: 'test', label: '1-1', written: 'Rd8#', actual: 'Rd8+' }] })
+  })
+
   it('reads a chapter without area, pages, scoring or lesson, such as a final test', () => {
     const result = read((file) => { for (const key of ['area', 'pages', 'scoring', 'lesson', 'diagrams']) delete file.chapter[key] })
     expect(result).toMatchObject({ ok: true, warnings: [], chapter: { chapter: { area: null, page_from: null, max_points: null, lesson: [] } } })
