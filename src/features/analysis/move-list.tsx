@@ -10,13 +10,15 @@ type Props = {
   /** Review marks by node id; shown after the move as ?!, ? or ??. */
   marks?: Map<number, Mark>
   markLabel?: (mark: Mark) => string
+  /** One move to point out, such as the first move off the repertoire, with what to say about it. */
+  flag?: { id: number; label: string }
 }
 
 /**
  * The game as text: the main line flows, variations are indented beneath the move they replace,
  * comments sit between the moves. The move that led to the current position is highlighted.
  */
-export function MoveList({ tree, cursor, onSelect, marks, markLabel }: Props) {
+export function MoveList({ tree, cursor, onSelect, marks, markLabel, flag }: Props) {
   const currentRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     currentRef.current?.scrollIntoView({ block: 'nearest' })
@@ -58,6 +60,11 @@ export function MoveList({ tree, cursor, onSelect, marks, markLabel }: Props) {
               </span>
             ) : null}
           </button>
+          {flag?.id === id ? (
+            <span className="rounded bg-amber-200 px-1 text-xs text-amber-950" title={flag.label} aria-label={flag.label} data-testid="move-flag">
+              ⚑
+            </span>
+          ) : null}
         </span>,
         ' ',
       )

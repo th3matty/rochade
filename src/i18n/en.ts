@@ -70,11 +70,26 @@ export const en = {
     invalidInput: 'This is neither a legal position (FEN) nor a game (PGN).',
     illegalMove: 'Move {{number}} ({{san}}) is not legal in this game.',
     gameNotFound: 'This game could not be opened.',
+    repertoire: {
+      youPlayed: 'You played:',
+      side: { white: 'White', black: 'Black', neither: 'Neither' },
+      saveError: 'Your side could not be saved.',
+      none: { white: 'You have no White repertoire that covers the start of this game.', black: 'You have no Black repertoire that covers the start of this game.' },
+      inBook: 'The whole game stays inside your repertoire.',
+      ends: 'Your repertoire ends before {{move}}: it has no move in that position.',
+      left: {
+        you: 'You left your repertoire with {{move}}. It plays {{expected}}.',
+        opponent: 'Your opponent left your repertoire with {{move}}. It covers {{expected}}.',
+      },
+      show: 'Show the move',
+      open: 'Open the repertoire here',
+    },
     card: {
       better: 'The engine prefers {{move}}.',
       pick: 'Select a marked move to add it to your training.',
       add: 'Add to training',
       added: 'In your training.',
+      opponent: 'This was your opponent\'s move, so it gives no card.',
       next: 'Next marked move',
       libraryOnly: 'Only games from your library can give cards: import this game first.',
       error: 'The card could not be added.',
@@ -329,6 +344,11 @@ export const en = {
   },
   settings: {
     title: 'Settings',
+    names: {
+      title: 'Your player names',
+      intro: 'The names you play under, separated by commas. Imported games use them to tell which side was yours; they are kept in this browser.',
+      placeholder: 'e.g. Anna Schmidt, anna_chess',
+    },
     engine: {
       title: 'Engine',
       intro: 'Which Stockfish build analyses positions and reviews games in this browser. The choice applies to the next analysis you open.',

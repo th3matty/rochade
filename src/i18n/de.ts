@@ -72,11 +72,26 @@ export const de: Translation = {
     invalidInput: 'Das ist weder eine legale Stellung (FEN) noch eine Partie (PGN).',
     illegalMove: 'Zug {{number}} ({{san}}) ist in dieser Partie nicht legal.',
     gameNotFound: 'Diese Partie konnte nicht geöffnet werden.',
+    repertoire: {
+      youPlayed: 'Du hattest:',
+      side: { white: 'Weiß', black: 'Schwarz', neither: 'Keine Seite' },
+      saveError: 'Deine Seite konnte nicht gespeichert werden.',
+      none: { white: 'Du hast kein Weiß-Repertoire, das den Anfang dieser Partie abdeckt.', black: 'Du hast kein Schwarz-Repertoire, das den Anfang dieser Partie abdeckt.' },
+      inBook: 'Die ganze Partie bleibt in deinem Repertoire.',
+      ends: 'Dein Repertoire endet vor {{move}}: Es hat in dieser Stellung keinen Zug.',
+      left: {
+        you: 'Du hast dein Repertoire mit {{move}} verlassen. Es spielt {{expected}}.',
+        opponent: 'Dein Gegner hat dein Repertoire mit {{move}} verlassen. Es deckt {{expected}} ab.',
+      },
+      show: 'Zug zeigen',
+      open: 'Repertoire hier öffnen',
+    },
     card: {
       better: 'Die Engine zieht {{move}} vor.',
       pick: 'Wähle einen markierten Zug, um ihn ins Training aufzunehmen.',
       add: 'Ins Training aufnehmen',
       added: 'In deinem Training.',
+      opponent: 'Das war ein Zug deines Gegners, daher gibt es keine Karte.',
       next: 'Nächster markierter Zug',
       libraryOnly: 'Nur Partien aus deiner Bibliothek können Karten liefern: Importiere diese Partie zuerst.',
       error: 'Die Karte konnte nicht angelegt werden.',
@@ -331,6 +346,11 @@ export const de: Translation = {
   },
   settings: {
     title: 'Einstellungen',
+    names: {
+      title: 'Deine Spielernamen',
+      intro: 'Die Namen, unter denen du spielst, durch Kommas getrennt. Importierte Partien erkennen daran, welche Seite du hattest; sie bleiben in diesem Browser.',
+      placeholder: 'z. B. Anna Schmidt, anna_chess',
+    },
     engine: {
       title: 'Engine',
       intro: 'Welcher Stockfish-Build in diesem Browser Stellungen analysiert und Partien prüft. Die Wahl gilt ab der nächsten Analyse, die du öffnest.',

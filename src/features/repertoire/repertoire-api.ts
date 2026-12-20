@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Color } from '@/features/board/position'
 import { requireSupabase } from '@/lib/supabase'
+import { buildBook, type RepertoireBook } from './repertoire-check'
 import type { ImportRow, MoveRow, NewMove } from './repertoire-tree'
 
 /** The repertoires and repertoire_moves tables. */
@@ -175,6 +176,32 @@ export function useReorderRepertoireMoves(repertoireId: string) {
     onError: (_error, _input, context) => {
       queryClient.setQueryData(key, context?.before)
       void queryClient.invalidateQueries({ queryKey: key })
+    },
+  })
+}
+
+/** Every move of the repertoires of one colour, by the position it is played from. */
+export function useRepertoireBook(color: Color | null) {
+  return useQuery({
+    queryKey: ['repertoires', 'book', color],
+    enabled: color !== null,
+    queryFn: async (): Promise<RepertoireBook> => {
+      const ids = (await listRepertoires()).filter((item) => item.color === color).map((item) => item.id)
+      const rows: { repertoire_id: string; from_epd: string; san: string }[] = []
+      for (let from = 0; ids.length > 0; from += PAGE) {
+        const { data, error } = await requireSupabase()
+          .from('repertoire_moves')
+          .select('repertoire_id, from_epd, san')
+          .in('repertoire_id', ids)
+          .order('sort')
+          .order('created_at')
+          .order('id')
+          .range(from, from + PAGE - 1)
+        if (error) throw error
+        rows.push(...(data as typeof rows))
+        if (data.length < PAGE) break
+      }
+      return buildBook(rows)
     },
   })
 }

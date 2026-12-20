@@ -128,3 +128,13 @@
     @apply font-sans;
     }
 }
+/* The board library starts the file letters 24 px in, which pushes the last one past the board's
+   right edge and makes a phone page scroll sideways. Here each letter sits in the corner of its file. */
+div.cg-wrap coords.files {
+  left: 0;
+  text-align: right;
+}
+
+div.cg-wrap coords.files coord {
+  padding-right: 3px;
+}

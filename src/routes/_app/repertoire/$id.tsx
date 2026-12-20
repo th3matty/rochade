@@ -17,9 +17,13 @@ import {
   useRepertoires,
   useUpdateRepertoireMove,
 } from '@/features/repertoire/repertoire-api'
-import { buildRepertoireTree, lineText, planMove, planReorder, transpositions } from '@/features/repertoire/repertoire-tree'
+import { buildRepertoireTree, epdOf, lineText, planMove, planReorder, transpositions } from '@/features/repertoire/repertoire-tree'
 
-export const Route = createFileRoute('/_app/repertoire/$id')({ component: RepertoireEditor })
+export const Route = createFileRoute('/_app/repertoire/$id')({
+  // `at` is a position (as EPD) to open the repertoire on, e.g. from a game's repertoire check.
+  validateSearch: (search: Record<string, unknown>): { at?: string } => (typeof search.at === 'string' && search.at ? { at: search.at } : {}),
+  component: RepertoireEditor,
+})
 
 const NO_ROWS: never[] = []
 
@@ -37,8 +41,11 @@ function RepertoireEditor() {
   const built = useMemo(() => buildRepertoireTree(moves.data ?? NO_ROWS), [moves.data])
   const { tree, rowIds, nodeOf } = built
   // The cursor is kept as a row id, so it survives the tree being rebuilt after every change.
-  const [cursorRow, setCursorRow] = useState<string | null>(null)
-  const cursor = (cursorRow && nodeOf.get(cursorRow)) || ROOT
+  // Undefined until a move is picked on this page; until then the position asked for in the address shows.
+  const [cursorRow, setCursorRow] = useState<string | null | undefined>(undefined)
+  const { at } = Route.useSearch()
+  const asked = useMemo(() => (at ? tree.nodes.find((item) => epdOf(item.fen) === at)?.id : undefined), [at, tree])
+  const cursor = cursorRow === undefined ? (asked ?? ROOT) : (cursorRow && nodeOf.get(cursorRow)) || ROOT
   const node = tree.nodes[cursor]
   const view = useMemo(() => viewPosition(node.fen) as PositionView, [node.fen])
   const lastMove = useMemo<[string, string] | undefined>(

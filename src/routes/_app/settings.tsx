@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { checkFullBuild, fullBuildKnownAvailable, readEngineChoice, storeEngineChoice } from '@/features/engine/engine-settings'
 import { needsIsolation, resolveBuild, type EngineChoice } from '@/features/engine/uci'
+import { Input } from '@/components/ui/input'
+import { readPlayerNames, storePlayerNames } from '@/features/games/my-color'
 
 export const Route = createFileRoute('/_app/settings')({ component: Settings })
 
@@ -11,6 +13,7 @@ const CHOICES: readonly EngineChoice[] = ['auto', 'lite-single', 'lite', 'full']
 function Settings() {
   const { t } = useTranslation()
   const [choice, setChoice] = useState<EngineChoice>(readEngineChoice)
+  const [names, setNames] = useState(readPlayerNames)
   const [fullAvailable, setFullAvailable] = useState(fullBuildKnownAvailable)
   const isolated = window.crossOriginIsolated
   const cores = navigator.hardwareConcurrency || 1
@@ -41,6 +44,21 @@ function Settings() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
       <h1 className="text-xl font-semibold">{t('settings.title')}</h1>
+      <section className="flex flex-col gap-2 rounded-lg border p-4">
+        <div>
+          <h2 className="text-sm font-medium">{t('settings.names.title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('settings.names.intro')}</p>
+        </div>
+        <Input
+          aria-label={t('settings.names.title')}
+          placeholder={t('settings.names.placeholder')}
+          value={names}
+          onChange={(event) => {
+            setNames(event.target.value)
+            storePlayerNames(event.target.value)
+          }}
+        />
+      </section>
       <section className="flex flex-col gap-3 rounded-lg border p-4">
         <div>
           <h2 className="text-sm font-medium">{t('settings.engine.title')}</h2>

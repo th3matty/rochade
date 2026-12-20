@@ -1,5 +1,5 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { lazy, Suspense, type FormEvent, useEffect, useMemo, useState } from 'react'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { lazy, Suspense, type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -15,7 +15,11 @@ import { Board, type Arrow } from '@/features/board/board'
 import { lineToSan, type Color } from '@/features/board/position'
 import { formatScore, scoreForWhite } from '@/features/engine/uci'
 import { useAnalysis } from '@/features/engine/use-analysis'
-import { useStoredGame } from '@/features/games/games-api'
+import { useSetMyColor, useStoredGame } from '@/features/games/games-api'
+import { colorByName, parseNames, readPlayerNames } from '@/features/games/my-color'
+import { useRepertoireBook } from '@/features/repertoire/repertoire-api'
+import { checkRepertoire, type GameStep } from '@/features/repertoire/repertoire-check'
+import { epdOf } from '@/features/repertoire/repertoire-tree'
 import { mistakeCard } from '@/features/games/mistake-card'
 import { useCreateCards, useGameCardRefs } from '@/features/training/cards-api'
 
@@ -109,6 +113,40 @@ function Analysis() {
   const hasMoves = tree.nodes.length > 1
   const { white, black, result } = game.players
 
+  // Which side of a library game was yours; from that, where the game leaves your repertoire.
+  const libraryGame = storedGame && storedGame.id === game.sourceId ? storedGame : null
+  const myColor = libraryGame?.my_color ?? null
+  const setMyColor = useSetMyColor()
+  const { mutate: saveMyColor } = setMyColor
+  const guessed = useRef(new Set<string>())
+  useEffect(() => {
+    // A game stored without your side gets it once, when one of your names is among the players.
+    // Only when the game is first opened: a side taken away by hand afterwards stays away.
+    if (!libraryGame || guessed.current.has(libraryGame.id)) return
+    guessed.current.add(libraryGame.id)
+    if (libraryGame.my_color !== null) return
+    const color = colorByName(parseNames(readPlayerNames()), libraryGame.white, libraryGame.black)
+    if (color) saveMyColor({ id: libraryGame.id, color })
+  }, [libraryGame, saveMyColor])
+  const book = useRepertoireBook(myColor)
+  const steps = useMemo<GameStep[]>(
+    () =>
+      mainline.slice(1).map((id, index) => {
+        const before = tree.nodes[mainline[index]]
+        return { epd: epdOf(before.fen), san: tree.nodes[id].san ?? '', turn: before.fen.split(' ')[1] === 'w' ? 'white' : 'black' }
+      }),
+    [mainline, tree],
+  )
+  const repertoire = useMemo(() => (myColor && book.data ? checkRepertoire(steps, myColor, book.data) : null), [myColor, book.data, steps])
+  const offBook = repertoire && (repertoire.status === 'left' || repertoire.status === 'ends') ? tree.nodes[mainline[repertoire.index + 1]] : null
+  const offBookMove = offBook ? `${moveNumber(offBook.ply)} ${offBook.san}` : ''
+  const offBookLabel =
+    repertoire?.status === 'left'
+      ? t(`analysis.repertoire.left.${repertoire.by}`, { move: offBookMove, expected: repertoire.expected.join(', ') })
+      : repertoire?.status === 'ends'
+        ? t('analysis.repertoire.ends', { move: offBookMove })
+        : ''
+
   // A marked move of a library game can become a review card.
   const cardRefs = useGameCardRefs(game.sourceId)
   const addCard = useCreateCards('game')
@@ -118,6 +156,8 @@ function Analysis() {
     () => (cursorMark && game.sourceId && review.evals ? mistakeCard(game.sourceId, tree, mainline, review.evals, cursorIndex) : null),
     [cursorMark, game.sourceId, review.evals, tree, mainline, cursorIndex],
   )
+  // Once your side is known, only your own marked moves are offered as cards.
+  const cursorMine = myColor === null || (tree.nodes[cursor].ply % 2 === 1 ? 'white' : 'black') === myColor
   const markedIds = reviewed ? mainline.filter((id) => reviewed.marks.has(id)) : []
   const nextMarked = markedIds.find((id) => mainline.indexOf(id) > cursorIndex) ?? markedIds.at(0)
 
@@ -166,10 +206,51 @@ function Analysis() {
               onSelect={goTo}
               marks={reviewed?.marks}
               markLabel={(mark) => t(`analysis.review.${mark}`, { count: 1 })}
+              flag={offBook ? { id: offBook.id, label: offBookLabel } : undefined}
             />
           ) : (
             <p className="text-sm text-muted-foreground">{t('analysis.noMoves')}</p>
           )}
+          {libraryGame ? (
+            <div className="mt-3 flex flex-col items-start gap-2 border-t pt-3 text-sm" data-testid="repertoire-check">
+              <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t('analysis.repertoire.youPlayed')}>
+                <span className="mr-1 text-muted-foreground">{t('analysis.repertoire.youPlayed')}</span>
+                {(['white', 'black', null] as const).map((side) => (
+                  <Button
+                    key={side ?? 'neither'}
+                    type="button"
+                    role="radio"
+                    aria-checked={myColor === side}
+                    size="sm"
+                    variant={myColor === side ? 'default' : 'outline'}
+                    onClick={() => setMyColor.mutate({ id: libraryGame.id, color: side })}
+                  >
+                    {t(`analysis.repertoire.side.${side ?? 'neither'}`)}
+                  </Button>
+                ))}
+              </div>
+              {setMyColor.isError ? <p role="alert" className="text-destructive">{t('analysis.repertoire.saveError')}</p> : null}
+              {myColor && repertoire ? (
+                <>
+                  <p>
+                    {repertoire.status === 'none' ? t(`analysis.repertoire.none.${myColor}`) : null}
+                    {repertoire.status === 'inBook' ? t('analysis.repertoire.inBook') : null}
+                    {offBook ? offBookLabel : null}
+                  </p>
+                  {offBook ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button variant="outline" size="sm" onClick={() => goTo(offBook.id)}>{t('analysis.repertoire.show')}</Button>
+                      {repertoire.status === 'left' ? (
+                        <Link to="/repertoire/$id" params={{ id: repertoire.repertoireId }} search={{ at: repertoire.epd }} className="font-medium hover:underline">
+                          {t('analysis.repertoire.open')} ›
+                        </Link>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          ) : null}
           <div className="mt-3 flex gap-1">
             <Button variant="outline" size="sm" aria-label={t('analysis.first')} disabled={atStart} onClick={() => step('first')}>«</Button>
             <Button variant="outline" size="sm" aria-label={t('analysis.previous')} disabled={atStart} onClick={() => step('previous')}>‹</Button>
@@ -245,7 +326,7 @@ function Analysis() {
                       <p className="text-muted-foreground">{t('analysis.card.pick')}</p>
                     )}
                     <div className="flex flex-wrap items-center gap-2">
-                      {cursorCard && cardRefs.data ? (
+                      {cursorCard && cardRefs.data && cursorMine ? (
                         cardRefs.data.has(cursorCard.ref_id) ? (
                           <span className="text-muted-foreground" role="status">{t('analysis.card.added')}</span>
                         ) : (
@@ -258,6 +339,7 @@ function Analysis() {
                         <Button variant="outline" size="sm" onClick={() => goTo(nextMarked)}>{t('analysis.card.next')}</Button>
                       ) : null}
                     </div>
+                    {cursorMark && !cursorMine ? <p className="text-xs text-muted-foreground">{t('analysis.card.opponent')}</p> : null}
                     {cursorMark && !game.sourceId ? <p className="text-xs text-muted-foreground">{t('analysis.card.libraryOnly')}</p> : null}
                     {addCard.isError ? <p role="alert" className="text-destructive">{t('analysis.card.error')}</p> : null}
                   </div>

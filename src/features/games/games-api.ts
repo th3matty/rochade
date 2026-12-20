@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Color } from '@/features/board/position'
 import { requireSupabase } from '@/lib/supabase'
+import { colorByName, parseNames, readPlayerNames } from './my-color'
 import type { PlyEval, ReviewSummary } from '@/features/analysis/review'
 import { readPgnGames, type ImportFailure, type ImportGame } from './pgn-import'
 
@@ -18,7 +20,7 @@ export type GameListItem = {
   ecoUrl: string | null
 }
 
-export type StoredGame = { id: string; pgn: string }
+export type StoredGame = { id: string; pgn: string; white: string | null; black: string | null; my_color: Color | null }
 
 export type ImportOutcome = {
   imported: number
@@ -49,7 +51,7 @@ async function listGames(): Promise<GameListItem[]> {
 }
 
 async function getGame(id: string): Promise<StoredGame | null> {
-  const { data, error } = await requireSupabase().from('games').select('id, pgn').eq('id', id).maybeSingle()
+  const { data, error } = await requireSupabase().from('games').select('id, pgn, white, black, my_color').eq('id', id).maybeSingle()
   if (error) throw error
   return data as StoredGame | null
 }
@@ -57,9 +59,12 @@ async function getGame(id: string): Promise<StoredGame | null> {
 /** Inserts the games and returns how many were new; games already stored are left untouched. */
 async function insertGames(games: ImportGame[], source: GameSource): Promise<number> {
   let inserted = 0
+  // Your side of each game, where one of the names from the Settings page is among the players.
+  const names = parseNames(readPlayerNames())
   for (let from = 0; from < games.length; from += INSERT_BATCH) {
     const rows = games.slice(from, from + INSERT_BATCH).map((game) => ({
       source,
+      my_color: colorByName(names, game.white, game.black),
       pgn: game.pgn,
       headers: game.headers,
       white: game.white,
@@ -141,5 +146,22 @@ export function useSaveAnalysis() {
       if (error) throw error
     },
     onSuccess: (_data, { gameId, ...analysis }) => queryClient.setQueryData(['games', gameId, 'analysis'], analysis),
+  })
+}
+
+/** Records which side of a game was yours; null when it was neither or is unknown. */
+export function useSetMyColor() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, color }: { id: string; color: Color | null }) => {
+      const { error } = await requireSupabase().from('games').update({ my_color: color }).eq('id', id)
+      if (error) throw error
+    },
+    onMutate: ({ id, color }) => {
+      const before = queryClient.getQueryData<StoredGame | null>(['games', id])
+      queryClient.setQueryData<StoredGame | null>(['games', id], (game) => (game ? { ...game, my_color: color } : game))
+      return { before }
+    },
+    onError: (_error, { id }, context) => queryClient.setQueryData(['games', id], context?.before),
   })
 }
