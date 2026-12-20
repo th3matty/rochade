@@ -1,0 +1,109 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { requireSupabase } from '@/lib/supabase'
+import { readPgnGames, type ImportFailure, type ImportGame } from './pgn-import'
+
+/** The games table: listing, opening one game, importing PGN. */
+
+export type GameSource = 'paste' | 'file'
+
+export type GameListItem = {
+  id: string
+  white: string | null
+  black: string | null
+  result: string | null
+  played_at: string | null
+  eco: string | null
+  opening: string | null
+  ecoUrl: string | null
+}
+
+export type StoredGame = { id: string; pgn: string }
+
+export type ImportOutcome = {
+  imported: number
+  /** Already in the library, or repeated within the input. */
+  duplicates: number
+  failures: ImportFailure[]
+}
+
+// Supabase returns at most 1000 rows per request by default.
+const PAGE = 1000
+const INSERT_BATCH = 200
+const LIST_COLUMNS = 'id, white, black, result, played_at, eco, opening:headers->>Opening, ecoUrl:headers->>ECOUrl'
+
+async function listGames(): Promise<GameListItem[]> {
+  const games: GameListItem[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await requireSupabase()
+      .from('games')
+      .select(LIST_COLUMNS)
+      .order('played_at', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE - 1)
+    if (error) throw error
+    games.push(...(data as unknown as GameListItem[]))
+    if (data.length < PAGE) return games
+  }
+}
+
+async function getGame(id: string): Promise<StoredGame | null> {
+  const { data, error } = await requireSupabase().from('games').select('id, pgn').eq('id', id).maybeSingle()
+  if (error) throw error
+  return data as StoredGame | null
+}
+
+/** Inserts the games and returns how many were new; games already stored are left untouched. */
+async function insertGames(games: ImportGame[], source: GameSource): Promise<number> {
+  let inserted = 0
+  for (let from = 0; from < games.length; from += INSERT_BATCH) {
+    const rows = games.slice(from, from + INSERT_BATCH).map((game) => ({
+      source,
+      pgn: game.pgn,
+      headers: game.headers,
+      white: game.white,
+      black: game.black,
+      result: game.result,
+      eco: game.eco,
+      played_at: game.playedAt,
+      pgn_hash: game.hash,
+    }))
+    const { data, error } = await requireSupabase()
+      .from('games')
+      .upsert(rows, { onConflict: 'user_id,pgn_hash', ignoreDuplicates: true })
+      .select('id')
+    if (error) throw error
+    inserted += data.length
+  }
+  return inserted
+}
+
+async function importPgn({ text, source }: { text: string; source: GameSource }): Promise<ImportOutcome> {
+  const read = await readPgnGames(text)
+  const imported = await insertGames(read.games, source)
+  return { imported, duplicates: read.duplicates + read.games.length - imported, failures: read.failures }
+}
+
+export function useGames() {
+  return useQuery({ queryKey: ['games'], queryFn: listGames })
+}
+
+export function useStoredGame(id: string | undefined) {
+  return useQuery({
+    queryKey: ['games', id],
+    queryFn: () => getGame(id!),
+    enabled: id !== undefined,
+    // A stored game does not change behind the viewer's back.
+    staleTime: Infinity,
+  })
+}
+
+export function useImportPgn() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: importPgn,
+    onSuccess: (outcome) => {
+      if (outcome.imported > 0) void queryClient.invalidateQueries({ queryKey: ['games'], exact: true })
+    },
+  })
+}

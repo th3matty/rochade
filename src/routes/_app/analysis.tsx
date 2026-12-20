@@ -10,8 +10,14 @@ import { Board, type Arrow } from '@/features/board/board'
 import { lineToSan, type Color } from '@/features/board/position'
 import { formatScore, scoreForWhite } from '@/features/engine/uci'
 import { useAnalysis } from '@/features/engine/use-analysis'
+import { useStoredGame } from '@/features/games/games-api'
 
-export const Route = createFileRoute('/_app/analysis')({ component: Analysis })
+export const Route = createFileRoute('/_app/analysis')({
+  // ?game=<id> opens a game from the library.
+  validateSearch: (search: Record<string, unknown>): { game?: string } =>
+    typeof search.game === 'string' && search.game ? { game: search.game } : {},
+  component: Analysis,
+})
 
 const LINE_LENGTH = 8
 
@@ -24,6 +30,17 @@ function Analysis() {
   const [inputError, setInputError] = useState<string | null>(null)
   const { view } = game
   const analysis = useAnalysis(view.fen, engineOn)
+
+  const { game: gameId } = Route.useSearch()
+  const stored = useStoredGame(gameId)
+  const storedGame = stored.data
+  const { load } = game
+  useEffect(() => {
+    if (storedGame) load(storedGame.pgn)
+    // `load` only dispatches; it is a new function on every render but always does the same.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storedGame])
+  const storedMissing = gameId !== undefined && (stored.isError || storedGame === null)
 
   const score = analysis.info ? scoreForWhite(analysis.info.score, view.turn) : null
   const bestMove = analysis.info?.pv[0]
@@ -82,6 +99,7 @@ function Analysis() {
       </div>
 
       <aside className="flex min-w-64 flex-1 flex-col gap-4">
+        {storedMissing ? <p role="alert" className="text-sm text-destructive">{t('analysis.gameNotFound')}</p> : null}
         <section className="rounded-lg border p-4">
           <div className="flex items-baseline justify-between">
             <span className="font-mono text-2xl font-semibold" data-testid="score">

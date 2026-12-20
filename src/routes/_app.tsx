@@ -34,6 +34,9 @@ function AppLayout() {
           <Link to="/" className="text-sm text-muted-foreground [&.active]:text-foreground" activeOptions={{ exact: true }}>
             {t('nav.home')}
           </Link>
+          <Link to="/games" className="text-sm text-muted-foreground [&.active]:text-foreground">
+            {t('nav.games')}
+          </Link>
           <Link to="/analysis" className="text-sm text-muted-foreground [&.active]:text-foreground">
             {t('nav.analysis')}
           </Link>
