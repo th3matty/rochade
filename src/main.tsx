@@ -25,3 +25,11 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 )
+
+// The installed app: a service worker keeps the app's files so it opens without a connection.
+// Only in a real build; in development it would serve stale files.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error: unknown) => console.error('The service worker could not be registered', error))
+  })
+}

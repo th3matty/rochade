@@ -37,6 +37,14 @@ pnpm dev
 
 The app ships the two lite Stockfish 19 builds (about 2 MB each) and picks one per browser; the Settings page lets each person override that. The full build (about 94 MB) is left out by default, because not every host accepts a file that large. To offer it, build with `ROCHADE_FULL_ENGINE=1 pnpm build`; the Settings page then lists it, and a browser downloads it only when someone chooses it.
 
+## Installed app and offline use
+
+The app can be installed from the browser (Chrome and Edge: the install icon in the address bar; iPhone and iPad: Share > Add to Home Screen). A service worker, written by `scripts/build-sw.mjs` at the end of every build, keeps the app's own files and the two lite engine builds, so the app opens and analyses without a connection. Data still needs a connection: games, repertoires, the book and reviews are loaded from Supabase.
+
+- A page load asks the network first, so a new deploy shows on the next reload. The new service worker itself takes over once every tab of the app has been closed.
+- The service worker is only registered in a production build, never by `pnpm dev`.
+- To switch it off for everyone, deploy an `sw.js` whose `activate` handler calls `self.registration.unregister()`.
+
 ## Supabase setup
 
 1. Put the project URL and publishable (anon) key into `.env.local`. The database password and service-role key never go into this repository or a `VITE_` variable.
@@ -63,7 +71,7 @@ Sign-in methods are configuration. Enable the provider in Supabase under Authent
 ```
 src/routes/         pages; everything under _app/ requires a session
 src/features/       feature code, one folder per feature (auth, board, engine, analysis)
-scripts/            build helpers; copy-engine.mjs puts the Stockfish files into public/engine
+scripts/            build helpers: copy-engine.mjs, build-sw.mjs, and the checks for chapters and bundle size
 src/components/ui/  shadcn/ui components
 src/i18n/           German and English strings
 supabase/migrations database schema

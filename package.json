@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/copy-engine.mjs && vite",
-    "build": "node scripts/copy-engine.mjs && vite build && tsc -b",
+    "build": "node scripts/copy-engine.mjs && vite build && tsc -b && node scripts/build-sw.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "typecheck": "tsc -b",
