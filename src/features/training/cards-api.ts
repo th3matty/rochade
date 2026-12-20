@@ -116,3 +116,22 @@ export function useReviewCard() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cards', 'count'] }),
   })
 }
+
+export type DueByKind = Record<CardKind, number>
+
+/** How many cards are due now, by what they were made from. */
+export function useDueByKind() {
+  return useQuery({
+    queryKey: ['cards', 'count', 'kinds'],
+    queryFn: async (): Promise<DueByKind> => {
+      const now = new Date().toISOString()
+      const count = async (kind: CardKind) => {
+        const { count: rows, error } = await requireSupabase().from('cards').select('id', { count: 'exact', head: true }).eq('kind', kind).lte('due', now)
+        if (error) throw error
+        return rows ?? 0
+      }
+      const [repertoire, exercise, game] = await Promise.all([count('repertoire'), count('exercise'), count('game')])
+      return { repertoire, exercise, game }
+    },
+  })
+}

@@ -42,7 +42,7 @@ export function lessonSteps(sections: LessonSection[], diagrams: LessonDiagram[]
 }
 
 /** Where a lesson was left: the step, and the diagrams whose line has been shown. */
-export type LessonProgress = { step: number; shown: string[] }
+export type LessonProgress = { step: number; shown: string[]; /** The last step has been reached at least once. */ done?: boolean }
 
 const NO_PROGRESS: LessonProgress = { step: 0, shown: [] }
 
@@ -53,7 +53,7 @@ export function readProgress(stored: string | null, steps: number): LessonProgre
     const value = JSON.parse(stored) as Partial<LessonProgress> | null
     const step = typeof value?.step === 'number' && Number.isInteger(value.step) ? value.step : 0
     const shown = Array.isArray(value?.shown) ? value.shown.filter((id) => typeof id === 'string') : []
-    return { step: Math.min(Math.max(step, 0), Math.max(steps - 1, 0)), shown }
+    return { step: Math.min(Math.max(step, 0), Math.max(steps - 1, 0)), shown, ...(value?.done === true ? { done: true } : {}) }
   } catch {
     return NO_PROGRESS
   }
@@ -67,4 +67,19 @@ export function clock(seconds: number): string {
 /** Paragraphs of a note: an empty line separates them. */
 export function paragraphs(notes: string): string[] {
   return notes.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean)
+}
+
+/** Where a lesson's progress is kept in the browser. */
+export function lessonStorageKey(chapterId: string): string {
+  return `rochade.lesson.${chapterId}`
+}
+
+/** Whether stored progress says the lesson was read to its end. */
+export function lessonRead(stored: string | null): boolean {
+  if (!stored) return false
+  try {
+    return (JSON.parse(stored) as Partial<LessonProgress> | null)?.done === true
+  } catch {
+    return false
+  }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clock, lessonSteps, paragraphs, readProgress, type LessonDiagram } from './lesson'
+import { clock, lessonRead, lessonSteps, paragraphs, readProgress, type LessonDiagram } from './lesson'
 
 function diagram(label: string, sort: number): LessonDiagram {
   return { id: `id-${label}`, label, sort, fen: '', solution_pgn: '', page: null, verified: false }
@@ -56,6 +56,20 @@ describe('readProgress', () => {
     expect(readProgress('{"step":9,"shown":[]}', 5).step).toBe(4)
     expect(readProgress('{"step":9,"shown":[]}', 0).step).toBe(0)
     expect(readProgress('{"step":-2,"shown":[]}', 5).step).toBe(0)
+  })
+})
+
+describe('lessonRead', () => {
+  it('is true only when the stored progress says the end was reached', () => {
+    expect(lessonRead('{"step":3,"shown":[],"done":true}')).toBe(true)
+    expect(lessonRead('{"step":3,"shown":[]}')).toBe(false)
+    expect(lessonRead(null)).toBe(false)
+    expect(lessonRead('{{')).toBe(false)
+  })
+
+  it('survives a round trip through readProgress', () => {
+    expect(readProgress('{"step":1,"shown":[],"done":true}', 5).done).toBe(true)
+    expect(readProgress('{"step":1,"shown":[]}', 5).done).toBeUndefined()
   })
 })
 

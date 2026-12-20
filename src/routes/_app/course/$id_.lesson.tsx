@@ -9,7 +9,7 @@ import { Board } from '@/features/board/board'
 import { viewPosition, type PromotionPiece } from '@/features/board/position'
 import { solutionGame, withoutPoints, type LessonSection } from '@/features/course/chapter-file'
 import { useChapterLesson, useSetDiagramVerified, type ChapterLesson } from '@/features/course/course-api'
-import { clock, lessonSteps, paragraphs, readProgress, type LessonDiagram, type LessonProgress } from '@/features/course/lesson'
+import { clock, lessonSteps, lessonStorageKey, paragraphs, readProgress, type LessonDiagram, type LessonProgress } from '@/features/course/lesson'
 
 export const Route = createFileRoute('/_app/course/$id_/lesson')({ component: Lesson })
 
@@ -33,13 +33,15 @@ function LessonSteps({ id, lesson }: { id: string; lesson: ChapterLesson }) {
   const steps = useMemo(() => lessonSteps(lesson.chapter.lesson, lesson.diagrams), [lesson])
 
   // Where the lesson was left is kept in this browser.
-  const storageKey = `rochade.lesson.${id}`
+  const storageKey = lessonStorageKey(id)
   const [stored, setProgress] = useState<LessonProgress>(() => readProgress(localStorage.getItem(storageKey), steps.length))
   // A new import may have made the lesson shorter since.
   const progress = { ...stored, step: Math.min(stored.step, Math.max(steps.length - 1, 0)) }
   function save(next: LessonProgress) {
-    setProgress(next)
-    localStorage.setItem(storageKey, JSON.stringify(next))
+    // Reaching the last step once is what the Today page takes as "lesson read".
+    const reached = next.step >= steps.length - 1 ? { ...next, done: true } : next
+    setProgress(reached)
+    localStorage.setItem(storageKey, JSON.stringify(reached))
   }
 
   const { chapter } = lesson
