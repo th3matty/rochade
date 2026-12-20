@@ -34,3 +34,6 @@ supabase/.branches
 
 # TanStack Router cache
 .tanstack
+
+# Engine builds copied from node_modules by scripts/copy-engine.mjs
+public/engine

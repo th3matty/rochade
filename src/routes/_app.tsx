@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, Outlet, redirect, useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitch } from '@/components/language-switch'
@@ -29,7 +29,15 @@ function AppLayout() {
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex items-center justify-between border-b px-6 py-3">
-        <span className="font-semibold">{t('app.name')}</span>
+        <nav className="flex items-center gap-6">
+          <span className="font-semibold">{t('app.name')}</span>
+          <Link to="/" className="text-sm text-muted-foreground [&.active]:text-foreground" activeOptions={{ exact: true }}>
+            {t('nav.home')}
+          </Link>
+          <Link to="/analysis" className="text-sm text-muted-foreground [&.active]:text-foreground">
+            {t('nav.analysis')}
+          </Link>
+        </nav>
         <div className="flex items-center gap-2">
           <LanguageSwitch />
           <Button variant="outline" size="sm" onClick={() => void requireSupabase().auth.signOut()}>

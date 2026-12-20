@@ -10,7 +10,7 @@ The full plan, including stack decisions, data model and roadmap, is in [docs/pr
 
 ## Status
 
-Foundation only: project setup, sign-in with password reset, German and English, and the deploy configuration. Board, engine and the three features above are not built yet.
+Foundation: sign-in with password reset, German and English, and an analysis page with a board and a live Stockfish evaluation. The three features above are not built yet; progress is tracked in the GitHub milestones.
 
 ## Stack
 
@@ -46,7 +46,8 @@ Sign-in methods are configuration. Enable the provider in Supabase under Authent
 
 ```
 src/routes/         pages; everything under _app/ requires a session
-src/features/       feature code, one folder per feature (auth today)
+src/features/       feature code, one folder per feature (auth, board, engine, analysis)
+scripts/            build helpers; copy-engine.mjs puts the Stockfish files into public/engine
 src/components/ui/  shadcn/ui components
 src/i18n/           German and English strings
 supabase/migrations database schema
