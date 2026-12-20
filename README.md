@@ -10,7 +10,7 @@ The full plan, including stack decisions, data model and roadmap, is in [docs/pr
 
 ## Status
 
-Foundation: sign-in with password reset, German and English, and an analysis page with a board and a live Stockfish evaluation. The three features above are not built yet; progress is tracked in the GitHub milestones.
+Game analysis, the repertoire trainer and the book course are built and work on desktop and phone. What comes next is tracked in the GitHub milestones.
 
 ## Stack
 
@@ -43,6 +43,16 @@ The app ships the two lite Stockfish 19 builds (about 2 MB each) and picks one p
 2. Apply the migrations in `supabase/migrations` (`supabase link`, then `supabase db push`).
 3. Under Authentication, switch off public sign-up and create your user. Further people get an account by invitation (Authentication > Users > Invite user); every signed-in account can read the imported book courses, and keeps its own games, repertoires, test results and review cards.
 4. For password-reset emails, enter your SMTP provider under Authentication > SMTP settings, and add `<app URL>/reset-password` to the allowed redirect URLs.
+
+## Deploying to Vercel
+
+1. In Vercel, add a new project and import this repository. The framework preset is Vite; the build command (`pnpm build`) and output folder (`dist`) are detected.
+2. Under Settings > Environment Variables, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for Production (and Preview, if previews should work). Both are public by design.
+3. Deploy. `vercel.json` sends every path to the app and sets the two cross-origin isolation headers the multi-threaded engine needs.
+4. In Supabase under Authentication > URL Configuration, set the deployed address as Site URL and add `<address>/reset-password` to the redirect URLs.
+5. Check on the deployed address: sign in, open Settings, and see "Several threads are possible on this page".
+
+Leave `ROCHADE_FULL_ENGINE` unset on Vercel unless you have checked that your plan accepts a single static file of about 94 MB.
 
 ## Adding an OAuth sign-in
 
