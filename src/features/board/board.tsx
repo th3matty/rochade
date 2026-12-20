@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import '@lichess-org/chessground/assets/chessground.base.css'
 import '@lichess-org/chessground/assets/chessground.brown.css'
 import '@lichess-org/chessground/assets/chessground.cburnett.css'
-import type { Color, PromotionPiece } from './position'
+import type { Color, PromotionPiece, Shape } from './position'
 
 export type Arrow = { from: string; to: string }
 
@@ -21,6 +21,12 @@ export type BoardProps = {
   lastMove?: [string, string]
   /** Arrows drawn by the app, e.g. the engine's best move. */
   arrows?: Arrow[]
+  /** Arrows and circles that belong to the position, e.g. stored with a repertoire move. */
+  shapes?: Shape[]
+  /** Called when the player draws or erases a shape (right-click and drag). */
+  onShapesChange?: (shapes: Shape[]) => void
+  /** Change this to put the pieces back after a move that the caller did not accept. */
+  resetKey?: number
   /** `promotion` is set when a pawn reached the last rank and the player chose a piece. */
   onMove: (from: string, to: string, promotion?: PromotionPiece) => void
 }
@@ -36,16 +42,20 @@ const PROMOTION_PIECES: { piece: PromotionPiece; white: string; black: string }[
  * The only place that touches chessground. The board shows what the props say and reports
  * attempted moves; it never changes the position itself, so the caller stays the source of truth.
  */
-export function Board({ fen, orientation, turn, inCheck, dests, lastMove, arrows, onMove }: BoardProps) {
+const BRUSHES = ['green', 'red', 'blue', 'yellow']
+
+export function Board({ fen, orientation, turn, inCheck, dests, lastMove, arrows, shapes, onShapesChange, resetKey, onMove }: BoardProps) {
   const elementRef = useRef<HTMLDivElement>(null)
   const apiRef = useRef<Api | null>(null)
   const { t } = useTranslation()
   /** A pawn move to the last rank that waits for the player to choose a piece. */
   const [promoting, setPromoting] = useState<{ from: string; to: string } | null>(null)
   const onMoveRef = useRef(onMove)
+  const onShapesRef = useRef(onShapesChange)
   useEffect(() => {
     onMoveRef.current = onMove
-  }, [onMove])
+    onShapesRef.current = onShapesChange
+  }, [onMove, onShapesChange])
 
   useEffect(() => {
     if (!elementRef.current) return
@@ -54,6 +64,14 @@ export function Board({ fen, orientation, turn, inCheck, dests, lastMove, arrows
       movable: { free: false, showDests: true },
       premovable: { enabled: false },
       draggable: { showGhost: true },
+      drawable: {
+        onChange: (drawn) =>
+          onShapesRef.current?.(
+            drawn
+              .filter((shape) => BRUSHES.includes(shape.brush ?? ''))
+              .map((shape) => ({ orig: shape.orig, dest: shape.dest, brush: shape.brush as Shape['brush'] })),
+          ),
+      },
       events: {
         move: (from, to) => {
           const piece = api.state.pieces.get(to)
@@ -83,7 +101,12 @@ export function Board({ fen, orientation, turn, inCheck, dests, lastMove, arrows
       movable: { color: turn, dests: dests as Map<Key, Key[]> },
     })
     // `promoting` is listed so that cancelling the choice puts the pawn back.
-  }, [fen, orientation, turn, inCheck, dests, lastMove, promoting])
+  }, [fen, orientation, turn, inCheck, dests, lastMove, promoting, resetKey])
+
+  // Drawn shapes belong to one position: they are replaced whenever the position changes.
+  useEffect(() => {
+    apiRef.current?.setShapes((shapes ?? []).map((shape) => ({ orig: shape.orig as Key, dest: shape.dest as Key | undefined, brush: shape.brush })))
+  }, [shapes, fen])
 
   useEffect(() => {
     if (!promoting) return

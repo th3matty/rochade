@@ -1,7 +1,7 @@
 import { Chess } from 'chessops/chess'
 import { chessgroundDests } from 'chessops/compat'
 import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen'
-import { parseComment, parsePgn, startingPosition, type Node, type PgnNodeData } from 'chessops/pgn'
+import { ChildNode, makeComment, makePgn, Node, parseComment, parsePgn, startingPosition, type CommentShape, type PgnNodeData } from 'chessops/pgn'
 import { makeSanAndPlay, parseSan } from 'chessops/san'
 import { makeSquare, parseSquare, parseUci } from 'chessops/util'
 
@@ -84,8 +84,13 @@ export type ParsedMove = GameStep & {
   comments: string[]
   /** Numeric annotation glyphs: 1 is "!", 2 is "?", and so on. */
   nags: number[]
+  /** Arrows and circles drawn on the position after the move. */
+  shapes: Shape[]
   children: ParsedMove[]
 }
+
+/** An arrow from `orig` to `dest`, or a circle on `orig` when there is no `dest`. */
+export type Shape = { orig: string; dest?: string; brush: 'green' | 'red' | 'blue' | 'yellow' }
 
 export type ParsedGame = {
   start: string
@@ -116,6 +121,17 @@ function commentTexts(comments: string[] | undefined): string[] {
   return (comments ?? []).map((comment) => parseComment(comment).text.trim()).filter(Boolean)
 }
 
+/** Arrows and circles that Lichess and others write into comments as [%cal ...] and [%csl ...]. */
+function commentShapes(comments: string[] | undefined): Shape[] {
+  return (comments ?? []).flatMap((comment) =>
+    parseComment(comment).shapes.map((shape) => ({
+      orig: makeSquare(shape.from),
+      dest: shape.to === shape.from ? undefined : makeSquare(shape.to),
+      brush: shape.color,
+    })),
+  )
+}
+
 function readMoves(node: Node<PgnNodeData>, position: Chess, ply: number): ParsedMove[] {
   return node.children.map((child) => {
     const move = parseSan(position, child.data.san)
@@ -134,18 +150,13 @@ function readMoves(node: Node<PgnNodeData>, position: Chess, ply: number): Parse
       before: commentTexts(child.data.startingComments),
       comments: commentTexts(child.data.comments),
       nags: child.data.nags ?? [],
+      shapes: commentShapes(child.data.comments),
       children: readMoves(child, after, ply + 1),
     }
   })
 }
 
-/**
- * Reads the first game in a PGN as a tree: main line, variations, comments and annotation glyphs.
- * Unfinished games (result "*") are fine. `ply` in a failure counts half-moves from the start of the game.
- */
-export function parsePgnTree(pgn: string): ParsedGame | PgnFailure {
-  const game = parsePgn(pgn).at(0)
-  if (!game) return { error: 'empty' }
+function readGame(game: ReturnType<typeof parsePgn>[number]): ParsedGame | PgnFailure {
   const setup = startingPosition(game.headers)
   if (setup.isErr) return { error: 'empty' }
   const position = setup.value as Chess
@@ -169,4 +180,42 @@ export function parsePgnTree(pgn: string): ParsedGame | PgnFailure {
     black: header('Black'),
     result: header('Result'),
   }
+}
+
+/**
+ * Reads the first game in a PGN as a tree: main line, variations, comments and annotation glyphs.
+ * Unfinished games (result "*") are fine. `ply` in a failure counts half-moves from the start of the game.
+ */
+export function parsePgnTree(pgn: string): ParsedGame | PgnFailure {
+  const game = parsePgn(pgn).at(0)
+  return game ? readGame(game) : { error: 'empty' }
+}
+
+/** Reads every game in a PGN, e.g. the chapters of a study export. */
+export function parsePgnTrees(pgn: string): (ParsedGame | PgnFailure)[] {
+  return parsePgn(pgn).map(readGame)
+}
+
+/** A move to write out; `children[0]` continues the line, the rest become variations. */
+export type ExportMove = { san: string; comments: string[]; nags: number[]; shapes: Shape[]; children: ExportMove[] }
+
+/** Writes a move tree from the standard starting position as PGN, with comments, glyphs and drawn shapes. */
+export function writePgn(headers: Record<string, string>, moves: ExportMove[]): string {
+  const add = (parent: Node<PgnNodeData>, children: ExportMove[]) => {
+    for (const move of children) {
+      const shapes: CommentShape[] = move.shapes.flatMap((shape) => {
+        const from = parseSquare(shape.orig)
+        const to = shape.dest ? parseSquare(shape.dest) : from
+        return from === undefined || to === undefined ? [] : [{ color: shape.brush, from, to }]
+      })
+      const text = move.comments.join(' ')
+      const comment = text || shapes.length > 0 ? makeComment({ text, shapes }) : ''
+      const child = new ChildNode<PgnNodeData>({ san: move.san, nags: move.nags, comments: comment ? [comment] : [] })
+      parent.children.push(child)
+      add(child, move.children)
+    }
+  }
+  const root = new Node<PgnNodeData>()
+  add(root, moves)
+  return makePgn({ headers: new Map(Object.entries(headers)), moves: root })
 }

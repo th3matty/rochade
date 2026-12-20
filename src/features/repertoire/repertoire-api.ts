@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Color } from '@/features/board/position'
 import { requireSupabase } from '@/lib/supabase'
-import type { MoveRow, NewMove } from './repertoire-tree'
+import type { ImportRow, MoveRow, NewMove } from './repertoire-tree'
 
 /** The repertoires and repertoire_moves tables. */
 
 export type Repertoire = { id: string; color: Color; name: string }
 
-const MOVE_COLUMNS = 'id, parent_id, san, uci, from_epd, to_epd, comment, nags, sort, created_at'
+const MOVE_COLUMNS = 'id, parent_id, san, uci, from_epd, to_epd, comment, nags, shapes, sort, created_at'
+const INSERT_BATCH = 500
 // Supabase returns at most 1000 rows per request by default.
 const PAGE = 1000
 
@@ -111,5 +112,44 @@ export function useDeleteRepertoireMove(repertoireId: string) {
         for (const row of rows) if (row.parent_id && gone.has(row.parent_id)) gone.add(row.id)
         return rows.filter((row) => !gone.has(row.id))
       }),
+  })
+}
+
+export type MovePatch = Partial<Pick<MoveRow, 'comment' | 'nags' | 'shapes'>>
+
+/** Saves a move's comment, marks or drawn shapes; the page shows the change at once. */
+export function useUpdateRepertoireMove(repertoireId: string) {
+  const queryClient = useQueryClient()
+  const key = ['repertoires', repertoireId, 'moves']
+  return useMutation({
+    mutationFn: async ({ id, patch }: { id: string; patch: MovePatch }) => {
+      const { error } = await requireSupabase().from('repertoire_moves').update(patch).eq('id', id)
+      if (error) throw error
+    },
+    onMutate: ({ id, patch }) => {
+      const before = queryClient.getQueryData<MoveRow[]>(key)
+      queryClient.setQueryData<MoveRow[]>(key, (rows) => rows?.map((row) => (row.id === id ? { ...row, ...patch } : row)))
+      return { before }
+    },
+    onError: (_error, _input, context) => queryClient.setQueryData(key, context?.before),
+  })
+}
+
+/** Stores planned import rows in order, so every move is saved after the move it follows. */
+export function useImportRepertoireMoves(repertoireId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (rows: ImportRow[]) => {
+      const stored: MoveRow[] = []
+      for (let from = 0; from < rows.length; from += INSERT_BATCH) {
+        const batch = rows.slice(from, from + INSERT_BATCH).map((row) => ({ repertoire_id: repertoireId, ...row }))
+        const { data, error } = await requireSupabase().from('repertoire_moves').insert(batch).select(MOVE_COLUMNS)
+        if (error) throw error
+        stored.push(...(data as MoveRow[]))
+      }
+      return stored
+    },
+    // Also after a failure: some batches may have been stored.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['repertoires', repertoireId, 'moves'] }),
   })
 }

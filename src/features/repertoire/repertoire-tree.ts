@@ -1,5 +1,5 @@
 import { emptyTree, moveNumber, ROOT, type GameTree, type TreeNode } from '@/features/analysis/game-tree'
-import { INITIAL_FEN, playMove, type PromotionPiece } from '@/features/board/position'
+import { INITIAL_FEN, playMove, type Color, type ExportMove, type ParsedGame, type ParsedMove, type PromotionPiece, type Shape } from '@/features/board/position'
 
 /** A repertoire's stored moves as a move tree, and what is needed to store a new move. */
 
@@ -12,6 +12,7 @@ export type MoveRow = {
   to_epd: string
   comment: string | null
   nags: number[]
+  shapes: Shape[]
   sort: number
   created_at: string
 }
@@ -21,6 +22,8 @@ export type RepertoireTree = {
   /** Row id per node id; undefined for the starting position. */
   rowIds: (string | undefined)[]
   nodeOf: Map<string, number>
+  /** The stored row per node id; undefined for the starting position. */
+  rows: (MoveRow | undefined)[]
 }
 
 const PROMOTION: Record<string, PromotionPiece> = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' }
@@ -34,6 +37,7 @@ export function epdOf(fen: string): string {
 export function buildRepertoireTree(rows: MoveRow[]): RepertoireTree {
   const tree = emptyTree(INITIAL_FEN)
   const rowIds: (string | undefined)[] = [undefined]
+  const kept: (MoveRow | undefined)[] = [undefined]
   const nodeOf = new Map<string, number>()
   const byParent = new Map<string | null, MoveRow[]>()
   for (const row of rows) byParent.set(row.parent_id, [...(byParent.get(row.parent_id) ?? []), row])
@@ -60,12 +64,13 @@ export function buildRepertoireTree(rows: MoveRow[]): RepertoireTree {
       tree.nodes.push(node)
       parent.children.push(node.id)
       rowIds.push(row.id)
+      kept.push(row)
       nodeOf.set(row.id, node.id)
       add(row.id, node)
     }
   }
   add(null, tree.nodes[ROOT])
-  return { tree, rowIds, nodeOf }
+  return { tree, rowIds, nodeOf, rows: kept }
 }
 
 export type NewMove = { from_epd: string; san: string; uci: string; to_epd: string; sort: number }
@@ -112,4 +117,95 @@ export function lineText(tree: GameTree, id: number): string {
     parts.unshift(node.ply % 2 === 1 || first ? `${moveNumber(node.ply)} ${node.san}` : node.san!)
   }
   return parts.join(' ')
+}
+
+/** A row to insert, with its id chosen up front so that moves after it can point at it. */
+export type ImportRow = NewMove & { id: string; parent_id: string | null; comment: string | null; nags: number[]; shapes: Shape[] }
+
+/**
+ * The rows that add the given games to a repertoire. Moves that are already there are followed,
+ * so importing the same lines twice adds nothing; a parent always comes before its children.
+ * Games that do not start from the standard position are left out and counted.
+ */
+export function planImport(built: RepertoireTree, games: ParsedGame[], newId: () => string): { rows: ImportRow[]; skipped: number } {
+  const rows: ImportRow[] = []
+  let skipped = 0
+  // What exists per position, counting the rows planned so far: san -> row id, and how many moves there are.
+  const known = new Map<string | null, Map<string, string>>()
+  built.tree.nodes.forEach((node) => {
+    const sans = new Map<string, string>()
+    for (const child of node.children) sans.set(built.tree.nodes[child].san!, built.rowIds[child]!)
+    known.set(built.rowIds[node.id] ?? null, sans)
+  })
+
+  const merge = (moves: ParsedMove[], parentId: string | null, parentFen: string) => {
+    for (const move of moves) {
+      const siblings = known.get(parentId) ?? new Map<string, string>()
+      known.set(parentId, siblings)
+      let id = siblings.get(move.san)
+      if (!id) {
+        id = newId()
+        const promoted = move.san.match(/=([QRBN])/)?.[1].toLowerCase() ?? ''
+        rows.push({
+          id,
+          parent_id: parentId,
+          from_epd: epdOf(parentFen),
+          san: move.san,
+          uci: `${move.from}${move.to}${promoted}`,
+          to_epd: epdOf(move.fen),
+          comment: [...move.before, ...move.comments].join(' ') || null,
+          nags: move.nags,
+          shapes: move.shapes,
+          sort: siblings.size,
+        })
+        siblings.set(move.san, id)
+      }
+      merge(move.children, id, move.fen)
+    }
+  }
+
+  for (const game of games) {
+    if (epdOf(game.start) !== epdOf(INITIAL_FEN)) skipped += 1
+    else merge(game.moves, null, game.start)
+  }
+  return { rows, skipped }
+}
+
+/** The repertoire as moves to write out as PGN. */
+export function exportMoves(built: RepertoireTree): ExportMove[] {
+  const from = (id: number): ExportMove[] =>
+    built.tree.nodes[id].children.map((child) => {
+      const node = built.tree.nodes[child]
+      return { san: node.san!, comments: node.comments, nags: node.nags, shapes: built.rows[child]?.shapes ?? [], children: from(child) }
+    })
+  return from(ROOT)
+}
+
+/** True when the move that led to this node was played by `color`. */
+export function isOwnMove(node: TreeNode, color: Color): boolean {
+  return node.parent !== null && (node.ply % 2 === 1) === (color === 'white')
+}
+
+/**
+ * The next line to learn: the path from the first move to the end of the line that holds the first
+ * of your moves without a card. Null when every one of your moves has a card.
+ */
+export function nextLesson(built: RepertoireTree, color: Color, learned: ReadonlySet<string>): number[] | null {
+  const { tree, rowIds } = built
+  const find = (id: number): number | null => {
+    for (const child of tree.nodes[id].children) {
+      if (isOwnMove(tree.nodes[child], color) && !learned.has(rowIds[child]!)) return child
+      const deeper = find(child)
+      if (deeper !== null) return deeper
+    }
+    return null
+  }
+  const target = find(ROOT)
+  if (target === null) return null
+  const path: number[] = []
+  for (let node = tree.nodes[target]; node.parent !== null; node = tree.nodes[node.parent]) path.unshift(node.id)
+  for (let next = tree.nodes[target].children.at(0); next !== undefined; next = tree.nodes[next].children.at(0)) path.push(next)
+  // A line ends with your own move: there is nothing to learn from an opponent move without a reply.
+  while (path.length > 0 && !isOwnMove(tree.nodes[path.at(-1)!], color)) path.pop()
+  return path
 }

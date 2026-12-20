@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { ROOT } from '@/features/analysis/game-tree'
 import { INITIAL_FEN } from '@/features/board/position'
-import { buildRepertoireTree, epdOf, lineText, planMove, transpositions, type MoveRow } from './repertoire-tree'
+import { parsePgnTrees, writePgn, type ParsedGame } from '@/features/board/position'
+import { buildRepertoireTree, epdOf, exportMoves, lineText, nextLesson, planImport, planMove, transpositions, type MoveRow } from './repertoire-tree'
 
 let clock = 0
 function row(id: string, parent_id: string | null, san: string, uci: string, sort = 0): MoveRow {
   clock += 1
-  return { id, parent_id, san, uci, from_epd: '', to_epd: '', comment: null, nags: [], sort, created_at: `2026-12-21T00:00:${String(clock).padStart(2, '0')}Z` }
+  return { id, parent_id, san, uci, from_epd: '', to_epd: '', comment: null, nags: [], shapes: [], sort, created_at: `2026-12-21T00:00:${String(clock).padStart(2, '0')}Z` }
 }
 
 // 1. d4 d5 2. c4 and 1. c4 d5 2. d4 meet; 1. d4 Nf6 is a second answer.
@@ -80,5 +81,67 @@ describe('planMove', () => {
 describe('epdOf', () => {
   it('drops the move counters', () => {
     expect(epdOf(INITIAL_FEN)).toBe('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -')
+  })
+})
+
+describe('planImport', () => {
+  const games = (pgn: string) => parsePgnTrees(pgn) as ParsedGame[]
+  const ids = () => {
+    let next = 0
+    return () => `new-${++next}`
+  }
+
+  it('adds only what is missing and points new moves at their parents', () => {
+    const built = buildRepertoireTree(rows)
+    const { rows: added, skipped } = planImport(built, games('1. d4 d5 (1... Nf6 2. c4 {Main line} e6) 2. c4 e6 *'), ids())
+    expect(skipped).toBe(0)
+    expect(added.map((item) => [item.san, item.parent_id, item.sort])).toEqual([
+      ['e6', 'c4-2', 0],
+      ['c4', 'nf6', 0],
+      ['e6', 'new-2', 0],
+    ])
+    expect(added[1].comment).toBe('Main line')
+    expect(added[0].from_epd).toBe(epdOf(built.tree.nodes[built.nodeOf.get('c4-2')!].fen))
+  })
+
+  it('merges chapters that share their first moves, and adds nothing the second time', () => {
+    const empty = buildRepertoireTree([])
+    const study = '[Event "One"]\n\n1. e4 e5 2. Nf3 *\n\n[Event "Two"]\n\n1. e4 c5 2. Nf3 *'
+    const first = planImport(empty, games(study), ids())
+    expect(first.rows.map((item) => `${item.san}:${item.sort}`)).toEqual(['e4:0', 'e5:0', 'Nf3:0', 'c5:1', 'Nf3:0'])
+    const stored = first.rows.map((item, index) => ({ ...item, created_at: `2026-12-21T00:00:${String(index).padStart(2, '0')}Z` }))
+    expect(planImport(buildRepertoireTree(stored), games(study), ids()).rows).toEqual([])
+  })
+
+  it('leaves out games that start from another position', () => {
+    const { rows: added, skipped } = planImport(buildRepertoireTree([]), games('[FEN "6k1/8/8/8/8/8/8/R5K1 w - - 0 1"]\n[SetUp "1"]\n\n1. Ra8+ *'), ids())
+    expect(added).toEqual([])
+    expect(skipped).toBe(1)
+  })
+
+  it('round-trips through PGN export', () => {
+    const pgn = writePgn({ Event: 'Test' }, exportMoves(buildRepertoireTree(rows)))
+    const again = planImport(buildRepertoireTree([]), games(pgn), ids())
+    expect(again.rows).toHaveLength(rows.length)
+    expect(planImport(buildRepertoireTree(rows), games(pgn), ids()).rows).toEqual([])
+  })
+})
+
+describe('nextLesson', () => {
+  const built = buildRepertoireTree(rows)
+  const san = (path: number[] | null) => path?.map((id) => built.tree.nodes[id].san)
+
+  it('starts with the main line and ends on your own move', () => {
+    expect(san(nextLesson(built, 'white', new Set()))).toEqual(['d4', 'd5', 'c4'])
+    expect(san(nextLesson(built, 'black', new Set()))).toEqual(['d4', 'd5'])
+  })
+
+  it('moves on to the next line that has an unlearned move', () => {
+    expect(san(nextLesson(built, 'white', new Set(['d4', 'c4-2'])))).toEqual(['c4', 'd5', 'd4'])
+    expect(san(nextLesson(built, 'black', new Set(['d5'])))).toEqual(['d4', 'Nf6'])
+  })
+
+  it('is null when everything is learned', () => {
+    expect(nextLesson(built, 'white', new Set(['d4', 'c4-2', 'c4', 'd4-2']))).toBeNull()
   })
 })

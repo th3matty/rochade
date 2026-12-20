@@ -16,8 +16,10 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAnalysisRouteImport } from './routes/_app/analysis'
 import { Route as AppGamesRouteImport } from './routes/_app/games'
+import { Route as AppTrainRouteImport } from './routes/_app/train'
 import { Route as AppRepertoireIndexRouteImport } from './routes/_app/repertoire/index'
 import { Route as AppRepertoireIdRouteImport } from './routes/_app/repertoire/$id'
+import { Route as AppRepertoireIdLearnRouteImport } from './routes/_app/repertoire/$id_.learn'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -53,6 +55,11 @@ const AppGamesRoute = AppGamesRouteImport.update({
   path: '/games',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTrainRoute = AppTrainRouteImport.update({
+  id: '/train',
+  path: '/train',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppRepertoireIndexRoute = AppRepertoireIndexRouteImport.update({
   id: '/repertoire/',
   path: '/repertoire/',
@@ -63,6 +70,11 @@ const AppRepertoireIdRoute = AppRepertoireIdRouteImport.update({
   path: '/repertoire/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRepertoireIdLearnRoute = AppRepertoireIdLearnRouteImport.update({
+  id: '/repertoire/$id_/learn',
+  path: '/repertoire/$id/learn',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -71,8 +83,10 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/analysis': typeof AppAnalysisRoute
   '/games': typeof AppGamesRoute
+  '/train': typeof AppTrainRoute
   '/repertoire/$id': typeof AppRepertoireIdRoute
   '/repertoire/': typeof AppRepertoireIndexRoute
+  '/repertoire/$id/learn': typeof AppRepertoireIdLearnRoute
 }
 export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
@@ -80,9 +94,11 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/analysis': typeof AppAnalysisRoute
   '/games': typeof AppGamesRoute
+  '/train': typeof AppTrainRoute
   '/': typeof AppIndexRoute
   '/repertoire/$id': typeof AppRepertoireIdRoute
   '/repertoire': typeof AppRepertoireIndexRoute
+  '/repertoire/$id/learn': typeof AppRepertoireIdLearnRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -92,9 +108,11 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_app/analysis': typeof AppAnalysisRoute
   '/_app/games': typeof AppGamesRoute
+  '/_app/train': typeof AppTrainRoute
   '/_app/': typeof AppIndexRoute
   '/_app/repertoire/$id': typeof AppRepertoireIdRoute
   '/_app/repertoire/': typeof AppRepertoireIndexRoute
+  '/_app/repertoire/$id_/learn': typeof AppRepertoireIdLearnRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -105,8 +123,10 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/analysis'
     | '/games'
+    | '/train'
     | '/repertoire/$id'
     | '/repertoire/'
+    | '/repertoire/$id/learn'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/forgot-password'
@@ -114,9 +134,11 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/analysis'
     | '/games'
+    | '/train'
     | '/'
     | '/repertoire/$id'
     | '/repertoire'
+    | '/repertoire/$id/learn'
   id:
     | '__root__'
     | '/_app'
@@ -125,9 +147,11 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_app/analysis'
     | '/_app/games'
+    | '/_app/train'
     | '/_app/'
     | '/_app/repertoire/$id'
     | '/_app/repertoire/'
+    | '/_app/repertoire/$id_/learn'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -188,6 +212,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGamesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/train': {
+      id: '/_app/train'
+      path: '/train'
+      fullPath: '/train'
+      preLoaderRoute: typeof AppTrainRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/repertoire/': {
       id: '/_app/repertoire/'
       path: '/repertoire'
@@ -202,23 +233,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRepertoireIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/repertoire/$id_/learn': {
+      id: '/_app/repertoire/$id_/learn'
+      path: '/repertoire/$id/learn'
+      fullPath: '/repertoire/$id/learn'
+      preLoaderRoute: typeof AppRepertoireIdLearnRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
 interface AppRouteChildren {
   AppAnalysisRoute: typeof AppAnalysisRoute
   AppGamesRoute: typeof AppGamesRoute
+  AppTrainRoute: typeof AppTrainRoute
   AppIndexRoute: typeof AppIndexRoute
   AppRepertoireIdRoute: typeof AppRepertoireIdRoute
   AppRepertoireIndexRoute: typeof AppRepertoireIndexRoute
+  AppRepertoireIdLearnRoute: typeof AppRepertoireIdLearnRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAnalysisRoute: AppAnalysisRoute,
   AppGamesRoute: AppGamesRoute,
+  AppTrainRoute: AppTrainRoute,
   AppIndexRoute: AppIndexRoute,
   AppRepertoireIdRoute: AppRepertoireIdRoute,
   AppRepertoireIndexRoute: AppRepertoireIndexRoute,
+  AppRepertoireIdLearnRoute: AppRepertoireIdLearnRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

@@ -7,11 +7,14 @@ import { MoveList } from '@/features/analysis/move-list'
 import { useTreeKeys } from '@/features/analysis/use-tree-keys'
 import { Board } from '@/features/board/board'
 import { viewPosition, type PositionView, type PromotionPiece } from '@/features/board/position'
+import { MoveNotes } from '@/features/repertoire/move-notes'
+import { PgnPanel } from '@/features/repertoire/pgn-panel'
 import {
   useAddRepertoireMove,
   useDeleteRepertoireMove,
   useRepertoireMoves,
   useRepertoires,
+  useUpdateRepertoireMove,
 } from '@/features/repertoire/repertoire-api'
 import { buildRepertoireTree, lineText, planMove, transpositions } from '@/features/repertoire/repertoire-tree'
 
@@ -27,8 +30,10 @@ function RepertoireEditor() {
   const moves = useRepertoireMoves(id)
   const addMove = useAddRepertoireMove(id)
   const deleteMove = useDeleteRepertoireMove(id)
+  const updateMove = useUpdateRepertoireMove(id)
 
-  const { tree, rowIds, nodeOf } = useMemo(() => buildRepertoireTree(moves.data ?? NO_ROWS), [moves.data])
+  const built = useMemo(() => buildRepertoireTree(moves.data ?? NO_ROWS), [moves.data])
+  const { tree, rowIds, nodeOf } = built
   // The cursor is kept as a row id, so it survives the tree being rebuilt after every change.
   const [cursorRow, setCursorRow] = useState<string | null>(null)
   const cursor = (cursorRow && nodeOf.get(cursorRow)) || ROOT
@@ -66,6 +71,7 @@ function RepertoireEditor() {
   if (!repertoire) return <p role="alert" className="text-sm text-destructive">{t('repertoire.notFound')}</p>
 
   const others = transpositions(tree, cursor)
+  const row = built.rows[cursor]
   const atStart = node.parent === null
   const atEnd = node.children.length === 0
   const moveCount = tree.nodes.length - 1
@@ -81,13 +87,20 @@ function RepertoireEditor() {
           // No moves while one is being saved, so two moves cannot land on the same position at once.
           dests={addMove.isPending ? new Map() : view.dests}
           lastMove={lastMove}
+          shapes={row?.shapes}
+          onShapesChange={row ? (shapes) => updateMove.mutate({ id: row.id, patch: { shapes } }) : undefined}
           onMove={onMove}
         />
       </div>
 
       <aside className="flex min-w-64 flex-1 flex-col gap-4">
         <div>
-          <Link to="/repertoire" className="text-xs text-muted-foreground hover:underline">‹ {t('repertoire.back')}</Link>
+          <div className="flex items-center justify-between">
+            <Link to="/repertoire" className="text-xs text-muted-foreground hover:underline">‹ {t('repertoire.back')}</Link>
+            <Link to="/repertoire/$id/learn" params={{ id }} className="text-sm font-medium hover:underline">
+              {t('repertoire.learn')} ›
+            </Link>
+          </div>
           <div className="flex items-baseline justify-between gap-2">
             <h1 className="text-xl font-semibold" data-testid="repertoire-name">{repertoire.name}</h1>
             <span className="text-sm text-muted-foreground">
@@ -111,8 +124,10 @@ function RepertoireEditor() {
               {t('repertoire.deleteMove')}
             </Button>
           </div>
-          {addMove.isError || deleteMove.isError ? <p role="alert" className="mt-2 text-sm text-destructive">{t('repertoire.saveError')}</p> : null}
+          {addMove.isError || deleteMove.isError || updateMove.isError ? <p role="alert" className="mt-2 text-sm text-destructive">{t('repertoire.saveError')}</p> : null}
         </section>
+
+        {row ? <MoveNotes key={row.id} row={row} onChange={(patch) => updateMove.mutate({ id: row.id, patch })} /> : null}
 
         {others.length > 0 ? (
           <section className="rounded-lg border p-4 text-sm" data-testid="transpositions">
@@ -128,6 +143,8 @@ function RepertoireEditor() {
             </ul>
           </section>
         ) : null}
+
+        <PgnPanel repertoireId={id} name={repertoire.name} built={built} />
       </aside>
     </div>
   )

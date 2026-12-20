@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { INITIAL_FEN, lineToSan, parsePgnTree, playMove, viewPosition, type ParsedMove } from './position'
+import { INITIAL_FEN, lineToSan, parsePgnTree, parsePgnTrees, playMove, viewPosition, writePgn, type ExportMove, type ParsedMove } from './position'
 
 describe('viewPosition', () => {
   it('describes the starting position', () => {
@@ -107,5 +107,59 @@ e6 9. Nbd2 Be7 10. O-O O-O *`
   it('rejects text without moves', () => {
     expect(parsePgnTree('hello there')).toEqual({ error: 'empty' })
     expect(parsePgnTree('')).toEqual({ error: 'empty' })
+  })
+})
+
+describe('parsePgnTrees', () => {
+  it('reads every game and reports the ones that fail', () => {
+    const games = parsePgnTrees('[Event "A"]\n\n1. e4 e5 *\n\n[Event "B"]\n\n1. d4 Ke7 *\n\n[Event "C"]\n\n1. c4 *')
+    expect(games).toHaveLength(3)
+    expect('error' in games[0]).toBe(false)
+    expect(games[1]).toEqual({ error: 'illegal', san: 'Ke7', ply: 2 })
+    expect('error' in games[2]).toBe(false)
+  })
+
+  it('reads arrows and circles from comments', () => {
+    const game = parsePgnTree('1. e4 { Centre [%cal Ge2e4,Rd7d5] [%csl Bd5] } *')
+    if ('error' in game) throw new Error('expected a game')
+    expect(game.moves[0].comments).toEqual(['Centre'])
+    expect(game.moves[0].shapes).toEqual([
+      { orig: 'e2', dest: 'e4', brush: 'green' },
+      { orig: 'd7', dest: 'd5', brush: 'red' },
+      { orig: 'd5', dest: undefined, brush: 'blue' },
+    ])
+  })
+})
+
+describe('writePgn', () => {
+  const move = (san: string, children: ExportMove[] = [], extra: Partial<ExportMove> = {}): ExportMove => ({
+    san,
+    comments: [],
+    nags: [],
+    shapes: [],
+    children,
+    ...extra,
+  })
+
+  it('writes variations, comments, glyphs and shapes that read back the same', () => {
+    const moves = [
+      move('e4', [move('e5', [move('Nf3')]), move('c5', [], { comments: ['Sicilian'] })], {
+        nags: [1],
+        comments: ['Best by test'],
+        shapes: [{ orig: 'e2', dest: 'e4', brush: 'green' }, { orig: 'd5', brush: 'red' }],
+      }),
+    ]
+    const pgn = writePgn({ Event: 'My repertoire', Result: '*' }, moves)
+    expect(pgn).toContain('[Event "My repertoire"]')
+    const game = parsePgnTree(pgn)
+    if ('error' in game) throw new Error('expected a game')
+    const e4 = game.moves[0]
+    expect(e4).toMatchObject({ san: 'e4', nags: [1], comments: ['Best by test'] })
+    // Circles and arrows are written as separate tags, so their order may change.
+    expect(e4.shapes).toHaveLength(2)
+    expect(e4.shapes).toEqual(expect.arrayContaining([{ orig: 'e2', dest: 'e4', brush: 'green' }, { orig: 'd5', dest: undefined, brush: 'red' }]))
+    expect(e4.children.map((child) => child.san)).toEqual(['e5', 'c5'])
+    expect(e4.children[1].comments).toEqual(['Sicilian'])
+    expect(e4.children[0].children[0].san).toBe('Nf3')
   })
 })
