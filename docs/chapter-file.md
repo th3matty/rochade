@@ -68,6 +68,6 @@ A solution is PGN movetext: moves in English notation, variations in parentheses
 - A solution move that cannot be played, in the main line or a variation. This also catches a diagram entered with the wrong side to move or a piece on the wrong square, as long as the solution touches it.
 - A word in a solution that is not a move.
 - A test position without a solution, a label used twice, a lesson section naming a diagram that is not in the file.
-- As warnings: a written check or mate mark (`+`, `#`) that does not fit the position, points on a main line that differ from the stars, and stars that do not add up to the scoring table's maximum. Copy the marks as the book prints them: a mark that does not fit is the trace of a piece on the wrong square.
+- As warnings: a written capture, check or mate mark (`x`, `+`, `#`) that does not fit the position, points on a main line that differ from the stars, and stars that do not add up to the scoring table's maximum. Copy the marks as the book prints them: a mark that does not fit is the trace of a piece on the wrong square.
 
 It cannot find a piece on a wrong square that the solution never touches. Those are found by comparing the position with the book, which is what `verified` records.

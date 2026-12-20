@@ -196,11 +196,16 @@ export function parsePgnTrees(pgn: string): (ParsedGame | PgnFailure)[] {
   return parsePgn(pgn).map(readGame)
 }
 
-/** A move whose check or mate mark as written differs from what the rules give, e.g. "Rd8#" that is only a check. */
+/** A piece move without the file or rank that tells two pieces apart: books often write "Ree4" where "Re4" would do. */
+function withoutOrigin(san: string): string {
+  return san.replace(/^([NBRQK])[a-h]?[1-8]?(x?[a-h][1-8])/, '$1$2')
+}
+
+/** A move whose capture, check or mate mark as written differs from what the rules give, e.g. "Rd8#" that is only a check. */
 export type MarkMismatch = { written: string; actual: string }
 
 /**
- * Compares the "+" and "#" written in a PGN with the position. A wrong mark is the trace of a
+ * Compares the "x", "+" and "#" written in a PGN with the position. A wrong mark is the trace of a
  * position that was set up wrongly, even where every move is still legal. Moves that cannot be
  * played are left to the PGN reader.
  */
@@ -216,7 +221,7 @@ export function checkMarks(pgn: string): MarkMismatch[] {
       if (!move) continue
       const after = position.clone()
       const actual = makeSanAndPlay(after, move)
-      if (actual !== child.data.san) mismatches.push({ written: child.data.san, actual })
+      if (withoutOrigin(actual) !== withoutOrigin(child.data.san)) mismatches.push({ written: child.data.san, actual })
       walk(child, after)
     }
   }

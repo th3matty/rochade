@@ -87,6 +87,11 @@ describe('readChapterFile', () => {
     expect(result).toMatchObject({ ok: true, warnings: [{ code: 'mark', kind: 'test', label: '1-1', written: 'Rd8#', actual: 'Rd8+' }] })
   })
 
+  it('does not mind a move written with more of its origin than needed, but does mind a capture of nothing', () => {
+    expect(read((file) => { file.chapter.exercises[0].solution = '1.Rdd8# {[%pts 1]}' })).toMatchObject({ ok: true, warnings: [] })
+    expect(read((file) => { file.chapter.exercises[0].solution = '1.Rxd8# {[%pts 1]}' })).toMatchObject({ ok: true, warnings: [{ code: 'mark', written: 'Rxd8#', actual: 'Rd8#' }] })
+  })
+
   it('reads a chapter without area, pages, scoring or lesson, such as a final test', () => {
     const result = read((file) => { for (const key of ['area', 'pages', 'scoring', 'lesson', 'diagrams']) delete file.chapter[key] })
     expect(result).toMatchObject({ ok: true, warnings: [], chapter: { chapter: { area: null, page_from: null, max_points: null, lesson: [] } } })
