@@ -109,8 +109,8 @@ function Learn() {
   const comment = yourTurn ? next?.comments.join(' ') : node.comments.join(' ')
 
   return (
-    <div className="mx-auto flex max-w-5xl gap-6">
-      <div className="w-full max-w-[560px] self-start">
+    <div className="mx-auto flex max-w-5xl flex-col gap-4 lg:flex-row lg:gap-6">
+      <div className="w-full max-w-[560px] self-center lg:self-start">
         <Board
           fen={view.fen}
           orientation={color}
@@ -125,7 +125,7 @@ function Learn() {
         />
       </div>
 
-      <aside className="flex min-w-64 flex-1 flex-col gap-4">
+      <aside className="flex w-full min-w-0 flex-1 flex-col lg:min-w-64 gap-4">
         <div>
           <Link to="/repertoire/$id" params={{ id }} className="text-xs text-muted-foreground hover:underline">‹ {repertoire.name}</Link>
           <h1 className="text-xl font-semibold">{t('learn.title')}</h1>

@@ -6,7 +6,8 @@ import type { GameListItem } from './games-api'
 import { openingName } from './pgn-import'
 
 const ROW_HEIGHT = 40
-const COLUMNS = 'grid grid-cols-[7rem_minmax(0,2fr)_4rem_minmax(0,2fr)] items-center gap-3 px-3'
+// A narrow screen has no room for the opening; date, players and result stay.
+const COLUMNS = 'grid grid-cols-[5.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 px-3 sm:grid-cols-[7rem_minmax(0,2fr)_4rem_minmax(0,2fr)] sm:gap-3'
 
 /** The library table. Only the rows in view are in the DOM, so thousands of games scroll smoothly. */
 export function GameList({ games }: { games: GameListItem[] }) {
@@ -26,7 +27,7 @@ export function GameList({ games }: { games: GameListItem[] }) {
         <span role="columnheader">{t('games.date')}</span>
         <span role="columnheader">{t('games.players')}</span>
         <span role="columnheader">{t('games.result')}</span>
-        <span role="columnheader">{t('games.opening')}</span>
+        <span role="columnheader" className="hidden sm:block">{t('games.opening')}</span>
       </div>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" data-testid="game-rows">
         <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }}>
@@ -50,7 +51,7 @@ export function GameList({ games }: { games: GameListItem[] }) {
                   {game.white ?? '?'} – {game.black ?? '?'}
                 </span>
                 <span role="cell" className="font-mono text-xs">{game.result ?? '*'}</span>
-                <span role="cell" className="truncate text-muted-foreground">
+                <span role="cell" className="hidden truncate text-muted-foreground sm:block">
                   {[game.eco, opening].filter(Boolean).join(' · ') || '–'}
                 </span>
               </Link>

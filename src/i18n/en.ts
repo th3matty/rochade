@@ -28,7 +28,7 @@ export const en = {
     nothingDue: 'Nothing is due right now.',
     train: 'Train',
   },
-  nav: { home: 'Today', train: 'Training', games: 'Games', repertoire: 'Repertoire', course: 'Book', analysis: 'Analysis' },
+  nav: { home: 'Today', train: 'Training', games: 'Games', repertoire: 'Repertoire', course: 'Book', analysis: 'Analysis', menu: 'Menu' },
   analysis: {
     depth: 'Depth {{depth}}',
     status: { off: 'Engine off', loading: 'Loading engine…', running: 'Thinking…', error: 'Engine failed to load' },

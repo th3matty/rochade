@@ -143,8 +143,8 @@ function DiagramStep({ chapterId, owned, diagram, heading, shown, onShow }: Diag
   }
 
   return (
-    <div className="flex gap-6">
-      <div className="w-full max-w-[560px] self-start">
+    <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
+      <div className="w-full max-w-[560px] self-center lg:self-start">
         <Board
           fen={view.fen}
           orientation={start.turn}
@@ -157,7 +157,7 @@ function DiagramStep({ chapterId, owned, diagram, heading, shown, onShow }: Diag
         />
       </div>
 
-      <aside className="flex min-w-64 flex-1 flex-col gap-3" data-testid="lesson-diagram">
+      <aside className="flex w-full min-w-0 flex-1 flex-col lg:min-w-64 gap-3" data-testid="lesson-diagram">
         <div>
           <p className="text-xs text-muted-foreground">{heading}</p>
           <h2 className="text-lg font-medium">

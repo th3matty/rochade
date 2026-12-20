@@ -214,8 +214,8 @@ function Solve({ chapterId, owned, exercise, onSaved }: SolveProps) {
   }
 
   return (
-    <div className="flex gap-6">
-      <div className="w-full max-w-[560px] self-start">
+    <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
+      <div className="w-full max-w-[560px] self-center lg:self-start">
         <Board
           fen={view.fen}
           orientation={start.turn}
@@ -226,7 +226,7 @@ function Solve({ chapterId, owned, exercise, onSaved }: SolveProps) {
           onMove={(from: string, to: string, promotion?: PromotionPiece) => setGame((current) => addMove(current.tree, current.cursor, from, to, promotion) ?? current)}
         />
       </div>
-      <aside className="flex min-w-64 flex-1 flex-col gap-3" data-testid="test-solve">
+      <aside className="flex w-full min-w-0 flex-1 flex-col lg:min-w-64 gap-3" data-testid="test-solve">
         <Heading exercise={exercise} />
         {!exercise.verified ? <p className="text-sm text-amber-700 dark:text-amber-400">{t('test.unverified')}</p> : null}
         <p className="text-sm text-muted-foreground">{t('test.instructions')}</p>
@@ -313,11 +313,11 @@ function Compare({ exercise, answer, children }: { exercise: TestExercise; answe
   if (!view || !start) return null
 
   return (
-    <div className="flex gap-6">
-      <div className="w-full max-w-[560px] self-start">
+    <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
+      <div className="w-full max-w-[560px] self-center lg:self-start">
         <Board fen={view.fen} orientation={start.turn} turn={view.turn} inCheck={view.inCheck} dests={new Map()} lastMove={lastMove} onMove={() => {}} />
       </div>
-      <aside className="flex min-w-64 flex-1 flex-col gap-3" data-testid="test-compare">
+      <aside className="flex w-full min-w-0 flex-1 flex-col lg:min-w-64 gap-3" data-testid="test-compare">
         <Heading exercise={exercise} />
         <section className="rounded-lg border p-4" data-testid="test-answer">
           <h3 className="mb-1 text-sm font-medium">{t('test.yourAnswer')}</h3>

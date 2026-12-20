@@ -263,7 +263,7 @@ Update: the scans are not stored at all. Each chapter is digitised locally into 
 | Repository name | `rochade` |
 | Users and sign-in | A small invited circle. Supabase email and password, public sign-up switched off; accounts are created by invitation. Book courses are shared among all accounts, everything else is per account |
 | Languages | German and English, switchable in settings |
-| Devices | Desktop only; no phone layout |
+| Devices | Desktop and phone. Below 1024 px the board takes the width and the side panel moves beneath it; the navigation folds into a menu below 768 px |
 | Game import | PGN paste and file upload in M1. Fetching recent games by Chess.com or Lichess username is a later feature |
 
 ### Where the Supabase values go

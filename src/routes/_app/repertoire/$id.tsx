@@ -81,8 +81,8 @@ function RepertoireEditor() {
   const moveCount = tree.nodes.length - 1
 
   return (
-    <div className="mx-auto flex max-w-5xl gap-6">
-      <div className="w-full max-w-[560px] self-start">
+    <div className="mx-auto flex max-w-5xl flex-col gap-4 lg:flex-row lg:gap-6">
+      <div className="w-full max-w-[560px] self-center lg:self-start">
         <Board
           fen={view.fen}
           orientation={repertoire.color}
@@ -97,7 +97,7 @@ function RepertoireEditor() {
         />
       </div>
 
-      <aside className="flex min-w-64 flex-1 flex-col gap-4">
+      <aside className="flex w-full min-w-0 flex-1 flex-col lg:min-w-64 gap-4">
         <div>
           <div className="flex items-center justify-between">
             <Link to="/repertoire" className="text-xs text-muted-foreground hover:underline">‹ {t('repertoire.back')}</Link>

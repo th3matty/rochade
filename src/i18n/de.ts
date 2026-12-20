@@ -30,7 +30,7 @@ export const de: Translation = {
     nothingDue: 'Im Moment ist nichts fällig.',
     train: 'Trainieren',
   },
-  nav: { home: 'Heute', train: 'Training', games: 'Partien', repertoire: 'Repertoire', course: 'Buch', analysis: 'Analyse' },
+  nav: { home: 'Heute', train: 'Training', games: 'Partien', repertoire: 'Repertoire', course: 'Buch', analysis: 'Analyse', menu: 'Menü' },
   analysis: {
     depth: 'Tiefe {{depth}}',
     status: { off: 'Engine aus', loading: 'Engine lädt…', running: 'Rechnet…', error: 'Engine konnte nicht geladen werden' },

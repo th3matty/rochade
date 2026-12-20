@@ -105,8 +105,8 @@ function Analysis() {
   const { white, black, result } = game.players
 
   return (
-    <div className="mx-auto flex max-w-5xl gap-6">
-      <div className="flex w-full max-w-[560px] gap-2 self-start">
+    <div className="mx-auto flex max-w-5xl flex-col gap-4 lg:flex-row lg:gap-6">
+      <div className="flex w-full max-w-[560px] gap-2 self-center lg:self-start">
         <EvalBar score={score} orientation={orientation} />
         <Board
           fen={view.fen}
@@ -120,7 +120,7 @@ function Analysis() {
         />
       </div>
 
-      <aside className="flex min-w-64 flex-1 flex-col gap-4">
+      <aside className="flex w-full min-w-0 flex-1 flex-col lg:min-w-64 gap-4">
         {storedMissing ? <p role="alert" className="text-sm text-destructive">{t('analysis.gameNotFound')}</p> : null}
         <section className="rounded-lg border p-4">
           <div className="flex items-baseline justify-between">

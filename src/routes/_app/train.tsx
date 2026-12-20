@@ -102,8 +102,8 @@ function Train() {
   // You are to move in the card's position, so that side sits at the bottom.
   const side = card.fen.split(' ')[1] === 'b' ? 'black' : 'white'
   return (
-    <div className="mx-auto flex max-w-5xl gap-6">
-      <div className="w-full max-w-[560px] self-start">
+    <div className="mx-auto flex max-w-5xl flex-col gap-4 lg:flex-row lg:gap-6">
+      <div className="w-full max-w-[560px] self-center lg:self-start">
         <Board
           fen={view.fen}
           orientation={side}
@@ -116,7 +116,7 @@ function Train() {
           onMove={onMove}
         />
       </div>
-      <aside className="flex min-w-64 flex-1 flex-col gap-4">
+      <aside className="flex w-full min-w-0 flex-1 flex-col lg:min-w-64 gap-4">
         <h1 className="text-xl font-semibold">{t('train.title')}</h1>
         <section className="flex flex-col gap-2 rounded-lg border p-4 text-sm" data-testid="train">
           <p className="text-muted-foreground">{t('train.left', { count: queue?.length ?? 0 })}</p>
