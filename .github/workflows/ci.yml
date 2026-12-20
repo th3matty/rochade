@@ -30,5 +30,6 @@ jobs:
       - run: pnpm lint
       # The build comes before the tests: it generates the route tree and then type-checks.
       - run: pnpm build
+      - run: pnpm check-bundle
       - run: pnpm test
       - run: pnpm check-chapter docs/chapter-file.example.json

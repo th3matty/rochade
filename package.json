@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "check-chapter": "node scripts/check-chapter.ts"
+    "check-chapter": "node scripts/check-chapter.ts",
+    "check-bundle": "node scripts/check-bundle.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

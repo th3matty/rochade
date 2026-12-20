@@ -30,6 +30,7 @@ pnpm dev
 | `pnpm build` | Production build, then type check |
 | `pnpm test` | Unit tests |
 | `pnpm lint` | Lint |
+| `pnpm check-bundle` | After a build: check the size of the first load against its budget |
 | `pnpm check-chapter <file>` | Check a [chapter file](docs/chapter-file.md) before importing it |
 
 ## Supabase setup

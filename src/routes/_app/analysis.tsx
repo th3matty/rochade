@@ -1,10 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, type FormEvent, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { EvalBar } from '@/features/analysis/eval-bar'
-import { EvalGraph, type GraphPoint } from '@/features/analysis/eval-graph'
+import type { GraphPoint } from '@/features/analysis/eval-graph'
 import { moveNumber, ROOT } from '@/features/analysis/game-tree'
 import { MoveList } from '@/features/analysis/move-list'
 import { markMoves, summarize, type Mark } from '@/features/analysis/review'
@@ -16,6 +16,9 @@ import { lineToSan, type Color } from '@/features/board/position'
 import { formatScore, scoreForWhite } from '@/features/engine/uci'
 import { useAnalysis } from '@/features/engine/use-analysis'
 import { useStoredGame } from '@/features/games/games-api'
+
+// The chart library is large and only needed once a game has been reviewed.
+const EvalGraph = lazy(() => import('@/features/analysis/eval-graph').then((module) => ({ default: module.EvalGraph })))
 
 export const Route = createFileRoute('/_app/analysis')({
   // ?game=<id> opens a game from the library.
@@ -181,12 +184,14 @@ function Analysis() {
             {review.saveFailed ? <p className="text-xs text-muted-foreground">{t('analysis.review.notSaved')}</p> : null}
             {review.evals && reviewed ? (
               <>
-                <EvalGraph
-                  evals={review.evals}
-                  points={reviewed.points}
-                  current={mainline.indexOf(cursor) >= 0 ? mainline.indexOf(cursor) : null}
-                  onSelect={(index) => goTo(mainline[index])}
-                />
+                <Suspense fallback={<div className="h-32" aria-hidden />}>
+                  <EvalGraph
+                    evals={review.evals}
+                    points={reviewed.points}
+                    current={mainline.indexOf(cursor) >= 0 ? mainline.indexOf(cursor) : null}
+                    onSelect={(index) => goTo(mainline[index])}
+                  />
+                </Suspense>
                 <table className="w-full text-sm">
                   <thead className="text-xs text-muted-foreground">
                     <tr>
