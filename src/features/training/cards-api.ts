@@ -149,3 +149,26 @@ export function useGameCardRefs(gameId: string | undefined) {
     },
   })
 }
+
+/** The times of the reviews of the last `days` days, as ISO strings, oldest first. */
+export function useReviewTimes(days: number) {
+  return useQuery({
+    queryKey: ['cards', 'reviews', days],
+    queryFn: async () => {
+      const since = new Date(Date.now() - days * 86_400_000).toISOString()
+      const times: string[] = []
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await requireSupabase()
+          .from('review_logs')
+          .select('reviewed_at')
+          .gte('reviewed_at', since)
+          .order('reviewed_at')
+          .order('id')
+          .range(from, from + PAGE - 1)
+        if (error) throw error
+        for (const row of data as { reviewed_at: string }[]) times.push(row.reviewed_at)
+        if (data.length < PAGE) return times
+      }
+    },
+  })
+}
