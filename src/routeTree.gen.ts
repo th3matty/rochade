@@ -16,6 +16,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAnalysisRouteImport } from './routes/_app/analysis'
 import { Route as AppGamesRouteImport } from './routes/_app/games'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppTrainRouteImport } from './routes/_app/train'
 import { Route as AppCourseIndexRouteImport } from './routes/_app/course/index'
 import { Route as AppRepertoireIndexRouteImport } from './routes/_app/repertoire/index'
@@ -56,6 +57,11 @@ const AppAnalysisRoute = AppAnalysisRouteImport.update({
 const AppGamesRoute = AppGamesRouteImport.update({
   id: '/games',
   path: '/games',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTrainRoute = AppTrainRouteImport.update({
@@ -101,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/analysis': typeof AppAnalysisRoute
   '/games': typeof AppGamesRoute
+  '/settings': typeof AppSettingsRoute
   '/train': typeof AppTrainRoute
   '/repertoire/$id': typeof AppRepertoireIdRoute
   '/course/': typeof AppCourseIndexRoute
@@ -115,6 +122,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/analysis': typeof AppAnalysisRoute
   '/games': typeof AppGamesRoute
+  '/settings': typeof AppSettingsRoute
   '/train': typeof AppTrainRoute
   '/': typeof AppIndexRoute
   '/repertoire/$id': typeof AppRepertoireIdRoute
@@ -132,6 +140,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_app/analysis': typeof AppAnalysisRoute
   '/_app/games': typeof AppGamesRoute
+  '/_app/settings': typeof AppSettingsRoute
   '/_app/train': typeof AppTrainRoute
   '/_app/': typeof AppIndexRoute
   '/_app/repertoire/$id': typeof AppRepertoireIdRoute
@@ -150,6 +159,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/analysis'
     | '/games'
+    | '/settings'
     | '/train'
     | '/repertoire/$id'
     | '/course/'
@@ -164,6 +174,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/analysis'
     | '/games'
+    | '/settings'
     | '/train'
     | '/'
     | '/repertoire/$id'
@@ -180,6 +191,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_app/analysis'
     | '/_app/games'
+    | '/_app/settings'
     | '/_app/train'
     | '/_app/'
     | '/_app/repertoire/$id'
@@ -248,6 +260,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGamesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/train': {
       id: '/_app/train'
       path: '/train'
@@ -303,6 +322,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppAnalysisRoute: typeof AppAnalysisRoute
   AppGamesRoute: typeof AppGamesRoute
+  AppSettingsRoute: typeof AppSettingsRoute
   AppTrainRoute: typeof AppTrainRoute
   AppIndexRoute: typeof AppIndexRoute
   AppRepertoireIdRoute: typeof AppRepertoireIdRoute
@@ -316,6 +336,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAnalysisRoute: AppAnalysisRoute,
   AppGamesRoute: AppGamesRoute,
+  AppSettingsRoute: AppSettingsRoute,
   AppTrainRoute: AppTrainRoute,
   AppIndexRoute: AppIndexRoute,
   AppRepertoireIdRoute: AppRepertoireIdRoute,

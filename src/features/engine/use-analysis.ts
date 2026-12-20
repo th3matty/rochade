@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Engine } from './engine'
-import { chooseBuild, chooseThreads, type EngineBuild, type EngineInfo } from './uci'
+import { fullBuildKnownAvailable, readEngineChoice } from './engine-settings'
+import { chooseThreads, resolveBuild, type EngineBuild, type EngineInfo } from './uci'
 
 export type AnalysisState = {
   status: 'off' | 'loading' | 'running' | 'error'
@@ -9,10 +10,10 @@ export type AnalysisState = {
   info: EngineInfo | null
 }
 
-/** The engine build and thread count that fit this browser and machine. */
+/** The engine build and thread count to run: the one chosen in the settings where this page can run it, otherwise the one that fits the machine. */
 export function detectBuild(): { build: EngineBuild; threads: number } {
   const cores = navigator.hardwareConcurrency || 1
-  const build = chooseBuild({ isolated: window.crossOriginIsolated, cores })
+  const build = resolveBuild(readEngineChoice(), { isolated: window.crossOriginIsolated, cores, fullAvailable: fullBuildKnownAvailable() })
   return { build, threads: chooseThreads(build, cores) }
 }
 

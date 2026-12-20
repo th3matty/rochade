@@ -15,6 +15,10 @@ const files = [
   'stockfish-19-lite.wasm',
 ]
 
+// The full build is about 94 MB. It is left out unless asked for, because not every host
+// accepts a file that large: ROCHADE_FULL_ENGINE=1 pnpm build
+if (process.env.ROCHADE_FULL_ENGINE === '1') files.push('stockfish-19.js', 'stockfish-19.wasm')
+
 mkdirSync(target, { recursive: true })
 for (const file of files) copyFileSync(join(source, file), join(target, file))
 console.log(`Copied ${files.length} engine files to public/engine`)

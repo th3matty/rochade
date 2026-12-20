@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseBuild, chooseThreads, formatScore, parseInfo, scoreForWhite, whiteShare } from './uci'
+import { chooseBuild, chooseThreads, isEngineChoice, resolveBuild, formatScore, parseInfo, scoreForWhite, whiteShare } from './uci'
 
 describe('chooseBuild', () => {
   it('uses the multi-threaded build only on isolated pages with enough cores', () => {
@@ -12,6 +12,39 @@ describe('chooseBuild', () => {
     expect(chooseThreads('lite-single', 16)).toBe(1)
     expect(chooseThreads('lite', 4)).toBe(2)
     expect(chooseThreads('lite', 32)).toBe(8)
+  })
+})
+
+describe('resolveBuild', () => {
+  const strong = { isolated: true, cores: 8, fullAvailable: true }
+
+  it('lets the app pick when nothing was chosen, and never picks the full build by itself', () => {
+    expect(resolveBuild('auto', strong)).toBe('lite')
+    expect(resolveBuild('auto', { ...strong, cores: 2 })).toBe('lite-single')
+  })
+
+  it('runs the chosen build where the page can', () => {
+    expect(resolveBuild('lite-single', strong)).toBe('lite-single')
+    expect(resolveBuild('lite', { ...strong, cores: 2 })).toBe('lite')
+    expect(resolveBuild('full', strong)).toBe('full')
+  })
+
+  it('falls back to one thread when the page is not isolated', () => {
+    expect(resolveBuild('lite', { ...strong, isolated: false })).toBe('lite-single')
+    expect(resolveBuild('full', { ...strong, isolated: false })).toBe('lite-single')
+  })
+
+  it('falls back to the automatic pick when the full build is not on the server', () => {
+    expect(resolveBuild('full', { ...strong, fullAvailable: false })).toBe('lite')
+  })
+
+  it('tells a stored choice from anything else', () => {
+    expect(['auto', 'lite-single', 'lite', 'full'].every(isEngineChoice)).toBe(true)
+    expect([null, '', 'turbo', 3].some(isEngineChoice)).toBe(false)
+  })
+
+  it('gives the full build several threads like the lite one', () => {
+    expect(chooseThreads('full', 8)).toBe(6)
   })
 })
 

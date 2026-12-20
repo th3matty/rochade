@@ -23,6 +23,7 @@ const NAV = [
   { to: '/repertoire', key: 'repertoire', exact: false },
   { to: '/course', key: 'course', exact: false },
   { to: '/analysis', key: 'analysis', exact: false },
+  { to: '/settings', key: 'settings', exact: false },
 ] as const
 
 function AppLayout() {
@@ -40,7 +41,7 @@ function AppLayout() {
     <Link
       key={to}
       to={to}
-      className="rounded py-1.5 text-sm text-muted-foreground md:py-0 [&.active]:text-foreground"
+      className="rounded py-1.5 text-sm text-muted-foreground lg:py-0 [&.active]:text-foreground"
       activeOptions={exact ? { exact: true } : undefined}
       onClick={() => setMenuOpen(false)}
     >
@@ -62,16 +63,16 @@ function AppLayout() {
         <div className="flex items-center justify-between px-4 py-3 md:px-6">
           <div className="flex items-center gap-6">
             <span className="font-semibold">{t('app.name')}</span>
-            <nav className="hidden items-center gap-6 md:flex">{links}</nav>
+            <nav className="hidden items-center gap-6 lg:flex">{links}</nav>
           </div>
-          <div className="hidden items-center gap-2 md:flex">{account}</div>
+          <div className="hidden items-center gap-2 lg:flex">{account}</div>
           {/* On a narrow screen the links fold into a menu. */}
-          <Button className="md:hidden" variant="outline" size="sm" aria-expanded={menuOpen} aria-controls="app-menu" onClick={() => setMenuOpen((open) => !open)}>
+          <Button className="lg:hidden" variant="outline" size="sm" aria-expanded={menuOpen} aria-controls="app-menu" onClick={() => setMenuOpen((open) => !open)}>
             {t('nav.menu')}
           </Button>
         </div>
         {menuOpen ? (
-          <div id="app-menu" className="flex flex-col gap-2 border-t px-4 py-3 md:hidden">
+          <div id="app-menu" className="flex flex-col gap-2 border-t px-4 py-3 lg:hidden">
             <nav className="flex flex-col">{links}</nav>
             <div className="flex items-center justify-between gap-2">{account}</div>
           </div>

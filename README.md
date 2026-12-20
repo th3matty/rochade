@@ -33,6 +33,10 @@ pnpm dev
 | `pnpm check-bundle` | After a build: check the size of the first load against its budget |
 | `pnpm check-chapter <file>` | Check a [chapter file](docs/chapter-file.md) before importing it |
 
+## Engine builds
+
+The app ships the two lite Stockfish 19 builds (about 2 MB each) and picks one per browser; the Settings page lets each person override that. The full build (about 94 MB) is left out by default, because not every host accepts a file that large. To offer it, build with `ROCHADE_FULL_ENGINE=1 pnpm build`; the Settings page then lists it, and a browser downloads it only when someone chooses it.
+
 ## Supabase setup
 
 1. Put the project URL and publishable (anon) key into `.env.local`. The database password and service-role key never go into this repository or a `VITE_` variable.
