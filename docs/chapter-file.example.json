@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "course": { "key": "demo-book", "title": "Demo book" },
+  "chapter": {
+    "number": 1,
+    "title": "Mate on the back rank",
+    "area": "tactics",
+    "pages": [7, 14],
+    "scoring": { "max": 4, "excellent": 4, "good": 3, "pass": 2 },
+    "lesson": [
+      {
+        "heading": "The pattern",
+        "notes": "What: a king behind its own pawns has no flight square.\n\nWhy: a rook or queen that reaches the back rank gives a check nothing can answer.\n\nHow: look for an open file and count the defenders of the back rank.",
+        "diagrams": ["1-1"]
+      }
+    ],
+    "diagrams": [
+      {
+        "label": "1-1",
+        "page": 7,
+        "fen": "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1",
+        "solution": "{What does the open a-file offer?} 1.Ra8# {The pawns shut their own king in.}"
+      }
+    ],
+    "exercises": [
+      {
+        "label": "1-1",
+        "page": 12,
+        "stars": 1,
+        "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+        "solution": "1.Rd8# {[%pts 1]}"
+      },
+      {
+        "label": "1-2",
+        "page": 12,
+        "stars": 1,
+        "fen": "3r2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1",
+        "solution": "1...Rd1# {[%pts 1]}"
+      },
+      {
+        "label": "1-3",
+        "page": 13,
+        "stars": 2,
+        "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
+        "solution": "4.Qxf7# {[%pts 2]} (4.Bxf7+ Ke7 {This wins only a pawn.})"
+      }
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useCourseMaps } from '@/features/course/course-api'
+import { ImportChapter } from '@/features/course/import-chapter'
 import { AREAS, type Area, type Chapter, type ChapterContent, type CourseMap } from '@/features/course/course-map'
 
 export const Route = createFileRoute('/_app/course/')({ component: Courses })
@@ -23,6 +24,7 @@ function Courses() {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <h1 className="text-xl font-semibold">{t('course.title')}</h1>
+      <ImportChapter />
       {maps.isPending ? <p className="text-sm text-muted-foreground">{t('course.loading')}</p> : null}
       {maps.isError ? (
         <p role="alert" className="text-sm text-destructive">

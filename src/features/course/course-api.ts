@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requireSupabase } from '@/lib/supabase'
+import { readChapterFile, type ChapterImport, type ChapterProblem, type ChapterWarning } from './chapter-file'
 import { buildCourseMaps, type Chapter, type Course, type CourseMap, type ExerciseInfo } from './course-map'
 
-/** The courses, chapters and exercises tables, as far as the course map needs them. */
+/** The courses, chapters and exercises tables: the course map and the import of chapter files. */
 
 const CHAPTER_COLUMNS = 'id, course_id, number, title, area, page_from, page_to, max_points, excellent, good, pass_mark'
 // Supabase returns at most 1000 rows per request by default.
@@ -42,4 +43,88 @@ async function loadCourseMaps(): Promise<CourseMap[]> {
 
 export function useCourseMaps() {
   return useQuery({ queryKey: ['courses', 'map'], queryFn: loadCourseMaps })
+}
+
+export type ChapterImportOutcome =
+  | { ok: false; problems: ChapterProblem[] }
+  | { ok: true; number: number; title: string; diagrams: number; exercises: number; removed: number; warnings: ChapterWarning[] }
+
+/**
+ * Stores a chapter that was read from a file. A chapter that is already there is updated in place:
+ * positions keep their id, and with it their attempts and review cards. Positions the file no
+ * longer has are removed. Returns how many were removed.
+ */
+async function storeChapter({ course, chapter, positions }: ChapterImport): Promise<number> {
+  const db = requireSupabase()
+
+  const foundCourse = await db.from('courses').select('id').eq('key', course.key).maybeSingle()
+  if (foundCourse.error) throw foundCourse.error
+  let courseId = foundCourse.data?.id as string | undefined
+  if (courseId) {
+    const { error } = await db.from('courses').update({ title: course.title }).eq('id', courseId)
+    if (error) throw error
+  } else {
+    const { data, error } = await db.from('courses').insert(course).select('id').single()
+    if (error) throw error
+    courseId = data.id as string
+  }
+
+  const foundChapter = await db.from('chapters').select('id').eq('course_id', courseId).eq('number', chapter.number).maybeSingle()
+  if (foundChapter.error) throw foundChapter.error
+  let chapterId = foundChapter.data?.id as string | undefined
+  if (chapterId) {
+    const { error } = await db.from('chapters').update(chapter).eq('id', chapterId)
+    if (error) throw error
+  } else {
+    const { data, error } = await db.from('chapters').insert({ course_id: courseId, ...chapter }).select('id').single()
+    if (error) throw error
+    chapterId = data.id as string
+  }
+
+  const stored = await db.from('exercises').select('id, kind, label, verified').eq('chapter_id', chapterId)
+  if (stored.error) throw stored.error
+  const before = new Map((stored.data as { id: string; kind: string; label: string; verified: boolean }[]).map((row) => [`${row.kind} ${row.label}`, row]))
+
+  if (positions.length > 0) {
+    const rows = positions.map((position) => ({
+      chapter_id: chapterId,
+      ...position,
+      // A file that does not say whether a position was checked leaves the stored answer alone.
+      verified: position.verified ?? before.get(`${position.kind} ${position.label}`)?.verified ?? false,
+    }))
+    const { error } = await db.from('exercises').upsert(rows, { onConflict: 'chapter_id,kind,label' })
+    if (error) throw error
+  }
+
+  const kept = new Set(positions.map((position) => `${position.kind} ${position.label}`))
+  const gone = [...before].filter(([key]) => !kept.has(key)).map(([, row]) => row.id)
+  if (gone.length > 0) {
+    const { error } = await db.from('exercises').delete().in('id', gone)
+    if (error) throw error
+  }
+  return gone.length
+}
+
+/** Reads a chapter file and, when it has no problems, stores the chapter. */
+export function useImportChapter() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (text: string): Promise<ChapterImportOutcome> => {
+      const read = readChapterFile(text)
+      if (!read.ok) return read
+      const removed = await storeChapter(read.chapter)
+      const diagrams = read.chapter.positions.filter((position) => position.kind === 'lesson').length
+      return {
+        ok: true,
+        number: read.chapter.chapter.number,
+        title: read.chapter.chapter.title,
+        diagrams,
+        exercises: read.chapter.positions.length - diagrams,
+        removed,
+        warnings: read.warnings,
+      }
+    },
+    // Also after a failure: part of the chapter may have been stored.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['courses'] }),
+  })
 }
