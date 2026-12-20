@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useCourseMaps } from '@/features/course/course-api'
 import { ImportChapter } from '@/features/course/import-chapter'
@@ -86,6 +86,12 @@ function ChapterCard({ chapter, content }: { chapter: Chapter; content: ChapterC
             ].filter(Boolean).join(' · ')
           : t('course.noPositions')}
       </p>
+      {content.lesson > 0 ? (
+        // Covers the card, so the whole card opens the lesson.
+        <Link to="/course/$id/lesson" params={{ id: chapter.id }} className="text-xs font-medium after:absolute after:inset-0 hover:underline">
+          {t('lesson.open')} ›
+        </Link>
+      ) : null}
       {content.unverified > 0 ? <p className="text-xs text-amber-700 dark:text-amber-400">{t('course.unverified', { count: content.unverified })}</p> : null}
     </li>
   )

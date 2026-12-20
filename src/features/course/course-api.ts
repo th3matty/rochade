@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requireSupabase } from '@/lib/supabase'
-import { readChapterFile, type ChapterImport, type ChapterProblem, type ChapterWarning } from './chapter-file'
+import { readChapterFile, type ChapterImport, type ChapterProblem, type ChapterWarning, type LessonSection } from './chapter-file'
+import type { LessonDiagram } from './lesson'
 import { buildCourseMaps, type Chapter, type Course, type CourseMap, type ExerciseInfo } from './course-map'
 
 /** The courses, chapters and exercises tables: the course map and the import of chapter files. */
@@ -126,5 +127,46 @@ export function useImportChapter() {
     },
     // Also after a failure: part of the chapter may have been stored.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['courses'] }),
+  })
+}
+
+export type ChapterLesson = { chapter: Chapter & { lesson: LessonSection[] }; diagrams: LessonDiagram[] }
+
+async function loadLesson(chapterId: string): Promise<ChapterLesson | null> {
+  const db = requireSupabase()
+  const [chapter, diagrams] = await Promise.all([
+    db.from('chapters').select(`${CHAPTER_COLUMNS}, lesson`).eq('id', chapterId).maybeSingle(),
+    db.from('exercises').select('id, label, sort, fen, solution_pgn, page, verified').eq('chapter_id', chapterId).eq('kind', 'lesson').order('sort'),
+  ])
+  if (chapter.error) throw chapter.error
+  if (diagrams.error) throw diagrams.error
+  if (!chapter.data) return null
+  return { chapter: chapter.data as ChapterLesson['chapter'], diagrams: diagrams.data as LessonDiagram[] }
+}
+
+/** A chapter with its lesson sections and lesson diagrams. Null data when the chapter does not exist. */
+export function useChapterLesson(chapterId: string) {
+  return useQuery({ queryKey: ['courses', 'lesson', chapterId], queryFn: () => loadLesson(chapterId) })
+}
+
+/** Records whether a lesson diagram has been compared with the book; the page shows the change at once. */
+export function useSetDiagramVerified(chapterId: string) {
+  const queryClient = useQueryClient()
+  const key = ['courses', 'lesson', chapterId]
+  return useMutation({
+    mutationFn: async ({ id, verified }: { id: string; verified: boolean }) => {
+      const { error } = await requireSupabase().from('exercises').update({ verified }).eq('id', id)
+      if (error) throw error
+    },
+    onMutate: ({ id, verified }) => {
+      const before = queryClient.getQueryData<ChapterLesson | null>(key)
+      queryClient.setQueryData<ChapterLesson | null>(key, (lesson) =>
+        lesson ? { ...lesson, diagrams: lesson.diagrams.map((diagram) => (diagram.id === id ? { ...diagram, verified } : diagram)) } : lesson,
+      )
+      return { before }
+    },
+    onError: (_error, _input, context) => queryClient.setQueryData(key, context?.before),
+    // The course map counts the positions still to check.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses', 'map'] }),
   })
 }

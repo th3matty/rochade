@@ -92,6 +92,11 @@ function pointsIn(comments: string[]): number {
   return points
 }
 
+/** A comment without its points tag, for showing it. */
+export function withoutPoints(comment: string): string {
+  return comment.replace(POINTS, '').replace(/\s+/g, ' ').trim()
+}
+
 /** The points a solution awards along its main line, written as {[%pts 1]} after the move that earns them. */
 export function mainLinePoints(game: ParsedGame): number {
   let points = 0
