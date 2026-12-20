@@ -13,7 +13,7 @@ const CHAPTER_COLUMNS = 'id, course_id, number, title, area, page_from, page_to,
 const PAGE = 1000
 
 async function listCourses(): Promise<Course[]> {
-  const { data, error } = await requireSupabase().from('courses').select('id, key, title').order('created_at')
+  const { data, error } = await requireSupabase().from('courses').select('id, user_id, key, title').order('created_at')
   if (error) throw error
   return data as Course[]
 }
@@ -37,6 +37,20 @@ async function listExerciseInfo(): Promise<ExerciseInfo[]> {
     rows.push(...(data as ExerciseInfo[]))
     if (data.length < PAGE) return rows
   }
+}
+
+async function currentUserId(): Promise<string> {
+  const { data, error } = await requireSupabase().auth.getSession()
+  if (error) throw error
+  if (!data.session) throw new Error('Not signed in')
+  return data.session.user.id
+}
+
+/** Whether the signed-in account is the one that imported the course. */
+async function ownsCourse(courseId: string): Promise<boolean> {
+  const [userId, course] = await Promise.all([currentUserId(), requireSupabase().from('courses').select('user_id').eq('id', courseId).maybeSingle()])
+  if (course.error) throw course.error
+  return course.data?.user_id === userId
 }
 
 const ATTEMPT_COLUMNS = 'id, exercise_id, moves, points, seconds, created_at'
@@ -75,8 +89,10 @@ export type ChapterImportOutcome =
  */
 async function storeChapter({ course, chapter, positions }: ChapterImport): Promise<number> {
   const db = requireSupabase()
+  const userId = await currentUserId()
 
-  const foundCourse = await db.from('courses').select('id').eq('key', course.key).maybeSingle()
+  // Courses of other accounts are readable too; an import only ever writes to one's own.
+  const foundCourse = await db.from('courses').select('id').eq('key', course.key).eq('user_id', userId).maybeSingle()
   if (foundCourse.error) throw foundCourse.error
   let courseId = foundCourse.data?.id as string | undefined
   if (courseId) {
@@ -165,7 +181,8 @@ export function useImportChapters() {
   })
 }
 
-export type ChapterLesson = { chapter: Chapter & { lesson: LessonSection[] }; diagrams: LessonDiagram[] }
+/** `owned`: the signed-in account imported this course and may mark positions as checked. */
+export type ChapterLesson = { chapter: Chapter & { lesson: LessonSection[] }; diagrams: LessonDiagram[]; owned: boolean }
 
 async function loadLesson(chapterId: string): Promise<ChapterLesson | null> {
   const db = requireSupabase()
@@ -176,7 +193,8 @@ async function loadLesson(chapterId: string): Promise<ChapterLesson | null> {
   if (chapter.error) throw chapter.error
   if (diagrams.error) throw diagrams.error
   if (!chapter.data) return null
-  return { chapter: chapter.data as ChapterLesson['chapter'], diagrams: diagrams.data as LessonDiagram[] }
+  const lesson = chapter.data as ChapterLesson['chapter']
+  return { chapter: lesson, diagrams: diagrams.data as LessonDiagram[], owned: await ownsCourse(lesson.course_id) }
 }
 
 /** A chapter with its lesson sections and lesson diagrams. Null data when the chapter does not exist. */
@@ -206,7 +224,7 @@ export function useSetDiagramVerified(chapterId: string) {
   })
 }
 
-export type ChapterTest = { chapter: Chapter; exercises: TestExercise[]; attempts: Attempt[] }
+export type ChapterTest = { chapter: Chapter; exercises: TestExercise[]; attempts: Attempt[]; owned: boolean }
 
 async function loadTest(chapterId: string): Promise<ChapterTest | null> {
   const db = requireSupabase()
@@ -219,7 +237,8 @@ async function loadTest(chapterId: string): Promise<ChapterTest | null> {
   if (!chapter.data) return null
   const list = exercises.data as TestExercise[]
   const attempts = await listAttempts(list.map((exercise) => exercise.id))
-  return { chapter: chapter.data as Chapter, exercises: list, attempts }
+  const found = chapter.data as Chapter
+  return { chapter: found, exercises: list, attempts, owned: await ownsCourse(found.course_id) }
 }
 
 /** A chapter with its test positions and every attempt on them. Null data when the chapter does not exist. */

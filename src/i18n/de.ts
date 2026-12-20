@@ -172,6 +172,7 @@ export const de: Translation = {
     loadError: 'Der Kurs konnte nicht geladen werden.',
     empty: 'Noch keine Kapitel.',
     emptyHow: 'Ein Buch kommt Kapitel für Kapitel in die App. Jedes Kapitel wird auf deinem Rechner als Kapiteldatei vorbereitet, mit Lektionsnotizen, Diagrammen und Teststellungen, und dann hier importiert.',
+    emptyShared: 'Das Konto, das das Buch eingebracht hat, hat noch kein Kapitel importiert.',
     areasLabel: 'Bereiche',
     areas: { tactics: 'Taktik', positional: 'Positionsspiel', strategy: 'Strategie', calculation: 'Variantenberechnung', opening: 'Eröffnung', endgame: 'Endspiel' },
     diagrams_one: '{{count}} Diagramm',

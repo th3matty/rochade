@@ -24,8 +24,8 @@ describe('contentByChapter', () => {
 
 describe('buildCourseMaps', () => {
   const courses = [
-    { id: 'k1', key: 'one', title: 'One' },
-    { id: 'k2', key: 'two', title: 'Two' },
+    { id: 'k1', user_id: 'u1', key: 'one', title: 'One' },
+    { id: 'k2', user_id: 'u1', key: 'two', title: 'Two' },
   ]
 
   it('puts chapters under their course in book order', () => {

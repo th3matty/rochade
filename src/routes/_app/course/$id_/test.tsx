@@ -95,6 +95,7 @@ function TestRun({ id, test }: { id: string; test: ChapterTest }) {
         <Solve
           key={current.id}
           chapterId={id}
+          owned={test.owned}
           exercise={current}
           onSaved={() => {
             setRepeating(false)
@@ -152,10 +153,10 @@ function Heading({ exercise }: { exercise: TestExercise }) {
   )
 }
 
-type SolveProps = { chapterId: string; exercise: TestExercise; onSaved: () => void }
+type SolveProps = { chapterId: string; owned: boolean; exercise: TestExercise; onSaved: () => void }
 
 /** One open exercise: the answer is entered as moves, submitted, compared with the solution and saved. */
-function Solve({ chapterId, exercise, onSaved }: SolveProps) {
+function Solve({ chapterId, owned, exercise, onSaved }: SolveProps) {
   const { t } = useTranslation()
   const saveAttempt = useSaveAttempt(chapterId)
   const setVerified = useSetExerciseVerified(chapterId)
@@ -252,11 +253,15 @@ function Solve({ chapterId, exercise, onSaved }: SolveProps) {
             {t('test.startOver')}
           </Button>
         </div>
-        <label className="mt-auto flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={exercise.verified} onChange={(event) => setVerified.mutate({ id: exercise.id, verified: event.target.checked })} />
-          {t('lesson.verified')}
-        </label>
-        <p className="text-xs text-muted-foreground">{t('lesson.verifiedHint')}</p>
+        {owned ? (
+          <>
+            <label className="mt-auto flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={exercise.verified} onChange={(event) => setVerified.mutate({ id: exercise.id, verified: event.target.checked })} />
+              {t('lesson.verified')}
+            </label>
+            <p className="text-xs text-muted-foreground">{t('lesson.verifiedHint')}</p>
+          </>
+        ) : null}
         {setVerified.isError ? <p role="alert" className="text-sm text-destructive">{t('lesson.saveError')}</p> : null}
       </aside>
     </div>

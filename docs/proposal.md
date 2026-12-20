@@ -241,7 +241,9 @@ If the app should ever be closed-source or commercial, the board and logic layer
 
 ### Copyright of the book
 
-The book’s imprint reserves all rights and forbids storing it in a retrieval system without the publisher’s permission. The plan therefore keeps scans and digitised exercises in private storage, readable only by your account, and never ships book content in the public repository or to other users. If the app opens to more users, book content stays per-user or needs a licence from Quality Chess. Whether private digitisation of an owned copy is covered is a legal question for a lawyer, not settled here.
+The book’s imprint reserves all rights and forbids storing it in a retrieval system without the publisher’s permission. The plan therefore keeps scans and digitised exercises in private storage, readable only by your account, and never ships book content in the public repository or to other users. Whether private digitisation of an owned copy is covered is a legal question for a lawyer, not settled here.
+
+Update: the scans are not stored at all. Each chapter is digitised locally into a chapter file (positions, moves, points, and notes written in our own words) and imported; see `docs/chapter-file.md`. The imported course is readable by every invited account, on the owner's understanding that the people invited own the book themselves. Whether that sharing is covered, or needs the publisher's permission, is likewise a legal question that this document does not settle.
 
 ### Technical risks
 
@@ -259,7 +261,7 @@ The book’s imprint reserves all rights and forbids storing it in a retrieval s
 | --- | --- |
 | Licence | Public repository under GPL-3.0 |
 | Repository name | `rochade` |
-| Users and sign-in | Single user. Supabase email and password, public sign-up switched off |
+| Users and sign-in | A small invited circle. Supabase email and password, public sign-up switched off; accounts are created by invitation. Book courses are shared among all accounts, everything else is per account |
 | Languages | German and English, switchable in settings |
 | Devices | Desktop only; no phone layout |
 | Game import | PGN paste and file upload in M1. Fetching recent games by Chess.com or Lichess username is a later feature |

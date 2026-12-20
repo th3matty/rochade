@@ -6,7 +6,8 @@ import type { Attempt } from './test-mode'
 export const AREAS = ['tactics', 'positional', 'strategy', 'calculation', 'opening', 'endgame'] as const
 export type Area = (typeof AREAS)[number]
 
-export type Course = { id: string; key: string; title: string }
+/** `user_id` is the account that imported the course; only that account can change it. */
+export type Course = { id: string; user_id: string; key: string; title: string }
 
 export type Chapter = {
   id: string

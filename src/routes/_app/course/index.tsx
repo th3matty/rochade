@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { useAuth } from '@/features/auth/auth-context'
 import { useCourseMaps } from '@/features/course/course-api'
 import { ImportChapter } from '@/features/course/import-chapter'
 import { AREAS, type Area, type Chapter, type ChapterContent, type CourseMap } from '@/features/course/course-map'
@@ -20,12 +21,15 @@ const AREA_COLOR: Record<Area, string> = {
 function Courses() {
   const { t } = useTranslation()
   const maps = useCourseMaps()
+  const userId = useAuth().session?.user.id
+  // Importing is for whoever brings a course in: the owner of one, or anyone while there is none.
+  const mayImport = maps.data !== undefined && (maps.data.length === 0 || maps.data.some((map) => map.course.user_id === userId))
   const empty = maps.data?.every((map) => map.chapters.length === 0)
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <h1 className="text-xl font-semibold">{t('course.title')}</h1>
-      <ImportChapter />
+      {mayImport ? <ImportChapter /> : null}
       {maps.isPending ? <p className="text-sm text-muted-foreground">{t('course.loading')}</p> : null}
       {maps.isError ? (
         <p role="alert" className="text-sm text-destructive">
@@ -35,7 +39,7 @@ function Courses() {
       {empty ? (
         <section className="rounded-lg border p-4" data-testid="course-empty">
           <p className="text-sm font-medium">{t('course.empty')}</p>
-          <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t('course.emptyHow')}</p>
+          <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t(mayImport ? 'course.emptyHow' : 'course.emptyShared')}</p>
         </section>
       ) : null}
       {maps.data?.filter((map) => map.chapters.length > 0).map((map) => <CourseSection key={map.course.id} map={map} />)}

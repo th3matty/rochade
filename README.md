@@ -36,7 +36,7 @@ pnpm dev
 
 1. Put the project URL and publishable (anon) key into `.env.local`. The database password and service-role key never go into this repository or a `VITE_` variable.
 2. Apply the migrations in `supabase/migrations` (`supabase link`, then `supabase db push`).
-3. Under Authentication, switch off public sign-up and create your user.
+3. Under Authentication, switch off public sign-up and create your user. Further people get an account by invitation (Authentication > Users > Invite user); every signed-in account can read the imported book courses, and keeps its own games, repertoires, test results and review cards.
 4. For password-reset emails, enter your SMTP provider under Authentication > SMTP settings, and add `<app URL>/reset-password` to the allowed redirect URLs.
 
 ## Adding an OAuth sign-in

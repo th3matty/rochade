@@ -72,6 +72,7 @@ function LessonSteps({ id, lesson }: { id: string; lesson: ChapterLesson }) {
         <DiagramStep
           key={step.diagram.id}
           chapterId={id}
+          owned={lesson.owned}
           diagram={step.diagram}
           heading={section?.heading ?? t('lesson.otherDiagrams')}
           shown={progress.shown.includes(step.diagram.id)}
@@ -109,9 +110,9 @@ function readLine(fen: string, solution: string): { tree: GameTree; question: st
   return { tree: { nodes }, question, hasLine: true }
 }
 
-type DiagramStepProps = { chapterId: string; diagram: LessonDiagram; heading: string; shown: boolean; onShow: () => void }
+type DiagramStepProps = { chapterId: string; owned: boolean; diagram: LessonDiagram; heading: string; shown: boolean; onShow: () => void }
 
-function DiagramStep({ chapterId, diagram, heading, shown, onShow }: DiagramStepProps) {
+function DiagramStep({ chapterId, owned, diagram, heading, shown, onShow }: DiagramStepProps) {
   const { t } = useTranslation()
   const setVerified = useSetDiagramVerified(chapterId)
   const { fen, solution_pgn } = diagram
@@ -185,15 +186,19 @@ function DiagramStep({ chapterId, diagram, heading, shown, onShow }: DiagramStep
           <p className="text-sm text-muted-foreground">{t('lesson.noLine')}</p>
         )}
 
-        <label className="mt-auto flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={diagram.verified}
-            onChange={(event) => setVerified.mutate({ id: diagram.id, verified: event.target.checked })}
-          />
-          {t('lesson.verified')}
-        </label>
-        <p className="text-xs text-muted-foreground">{t('lesson.verifiedHint')}</p>
+        {owned ? (
+          <>
+            <label className="mt-auto flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={diagram.verified}
+                onChange={(event) => setVerified.mutate({ id: diagram.id, verified: event.target.checked })}
+              />
+              {t('lesson.verified')}
+            </label>
+            <p className="text-xs text-muted-foreground">{t('lesson.verifiedHint')}</p>
+          </>
+        ) : null}
         {setVerified.isError ? <p role="alert" className="text-sm text-destructive">{t('lesson.saveError')}</p> : null}
       </aside>
     </div>

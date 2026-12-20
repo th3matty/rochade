@@ -170,6 +170,7 @@ export const en = {
     loadError: 'The course could not be loaded.',
     empty: 'No chapters yet.',
     emptyHow: 'A book comes into the app chapter by chapter. Each chapter is prepared on your machine as a chapter file, with its lesson notes, diagrams and test positions, and then imported here.',
+    emptyShared: 'The account that brought in the book has not imported any chapter yet.',
     areasLabel: 'Areas',
     areas: { tactics: 'Tactics', positional: 'Positional play', strategy: 'Strategy', calculation: 'Calculation', opening: 'Opening', endgame: 'Endgame' },
     diagrams_one: '{{count}} diagram',
