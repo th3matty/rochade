@@ -1,0 +1,90 @@
+import { createFileRoute } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
+import { useCourseMaps } from '@/features/course/course-api'
+import { AREAS, type Area, type Chapter, type ChapterContent, type CourseMap } from '@/features/course/course-map'
+
+export const Route = createFileRoute('/_app/course/')({ component: Courses })
+
+// The colour repeats what the area's name on the card already says.
+const AREA_COLOR: Record<Area, string> = {
+  tactics: 'bg-red-500',
+  positional: 'bg-blue-500',
+  strategy: 'bg-violet-500',
+  calculation: 'bg-amber-500',
+  opening: 'bg-emerald-500',
+  endgame: 'bg-cyan-600',
+}
+
+function Courses() {
+  const { t } = useTranslation()
+  const maps = useCourseMaps()
+  const empty = maps.data?.every((map) => map.chapters.length === 0)
+
+  return (
+    <div className="mx-auto flex max-w-5xl flex-col gap-4">
+      <h1 className="text-xl font-semibold">{t('course.title')}</h1>
+      {maps.isPending ? <p className="text-sm text-muted-foreground">{t('course.loading')}</p> : null}
+      {maps.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t('course.loadError')} <span className="text-xs">({maps.error.message})</span>
+        </p>
+      ) : null}
+      {empty ? (
+        <section className="rounded-lg border p-4" data-testid="course-empty">
+          <p className="text-sm font-medium">{t('course.empty')}</p>
+          <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t('course.emptyHow')}</p>
+        </section>
+      ) : null}
+      {maps.data?.filter((map) => map.chapters.length > 0).map((map) => <CourseSection key={map.course.id} map={map} />)}
+    </div>
+  )
+}
+
+function CourseSection({ map }: { map: CourseMap }) {
+  const { t } = useTranslation()
+  const used = AREAS.filter((area) => map.chapters.some((item) => item.chapter.area === area))
+  return (
+    <section className="flex flex-col gap-3" data-testid="course">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-medium">{map.course.title}</h2>
+        <ul className="flex flex-wrap gap-3" aria-label={t('course.areasLabel')}>
+          {used.map((area) => (
+            <li key={area} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span aria-hidden className={`size-2.5 rounded-full ${AREA_COLOR[area]}`} />
+              {t(`course.areas.${area}`)}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <ol className="grid grid-cols-4 gap-3">
+        {map.chapters.map(({ chapter, content }) => (
+          <ChapterCard key={chapter.id} chapter={chapter} content={content} />
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function ChapterCard({ chapter, content }: { chapter: Chapter; content: ChapterContent }) {
+  const { t } = useTranslation()
+  const hasContent = content.lesson + content.test > 0
+  return (
+    <li className="relative flex flex-col gap-1 overflow-hidden rounded-lg border p-3 pl-4" data-testid="chapter" data-area={chapter.area ?? ''}>
+      <span aria-hidden className={`absolute inset-y-0 left-0 w-1.5 ${chapter.area ? AREA_COLOR[chapter.area] : 'bg-muted-foreground/40'}`} />
+      <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+        <span className="tabular-nums">{chapter.number}</span>
+        {chapter.area ? <span>{t(`course.areas.${chapter.area}`)}</span> : null}
+      </div>
+      <h3 className="text-sm font-medium leading-snug">{chapter.title}</h3>
+      <p className="mt-auto pt-1 text-xs text-muted-foreground">
+        {hasContent
+          ? [
+              content.lesson > 0 ? t('course.diagrams', { count: content.lesson }) : null,
+              content.test > 0 ? t('course.exercises', { count: content.test }) : null,
+            ].filter(Boolean).join(' · ')
+          : t('course.noPositions')}
+      </p>
+      {content.unverified > 0 ? <p className="text-xs text-amber-700 dark:text-amber-400">{t('course.unverified', { count: content.unverified })}</p> : null}
+    </li>
+  )
+}
