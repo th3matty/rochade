@@ -38,14 +38,17 @@ self.addEventListener('activate', (event) => {
   )
 })
 
-async function fromCacheFirst(request) {
+async function fromCacheFirst(event) {
+  const { request } = event
   const hit = await caches.match(request)
   if (hit) return hit
   const response = await fetch(request)
   // Only complete answers from this site are kept.
   if (response.status === 200 && response.type === 'basic') {
-    const cache = await caches.open(RUNTIME)
-    await cache.put(request, response.clone())
+    // The copy is stored alongside, not before: the page gets the file as it arrives, which
+    // is what lets it show the progress of a large download.
+    const copy = response.clone()
+    event.waitUntil(caches.open(RUNTIME).then((cache) => cache.put(request, copy)))
   }
   return response
 }
@@ -64,7 +67,7 @@ self.addEventListener('fetch', (event) => {
   }
   // Built files carry a hash in their name and engine files a version, so a stored copy is the file.
   if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/engine/')) {
-    event.respondWith(fromCacheFirst(request))
+    event.respondWith(fromCacheFirst(event))
     return
   }
   event.respondWith(caches.match(request).then((hit) => hit ?? fetch(request)))

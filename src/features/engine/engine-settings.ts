@@ -34,3 +34,41 @@ export async function checkFullBuild(): Promise<boolean> {
   localStorage.setItem(FULL_KEY, available ? 'yes' : 'no')
   return available
 }
+
+/** The file that makes the full build large. Its worker script sits beside it. */
+const FULL_WASM = ENGINE_FILES.full.replace(/\.js$/, '.wasm')
+/** Size of that file as shipped with Stockfish 19, for showing how far a download is. */
+export const FULL_BUILD_BYTES = 99_076_105
+const DOWNLOADED_KEY = 'rochade.engine.full.downloaded'
+
+/** Whether this browser already holds the full build, so choosing it costs no download. */
+export async function fullBuildDownloaded(): Promise<boolean> {
+  try {
+    // The installed app keeps the file in its cache; that is the reliable answer where it exists.
+    if ('caches' in window && (await caches.match(FULL_WASM))) return true
+  } catch {
+    // No cache storage here: fall through to what was noted after a download.
+  }
+  return localStorage.getItem(DOWNLOADED_KEY) === 'yes'
+}
+
+/**
+ * Downloads the full build now, reporting the bytes received so far. Where the app runs with its
+ * service worker, the download lands in the app's cache and the engine starts from there.
+ */
+export async function downloadFullBuild(onProgress: (received: number) => void, signal?: AbortSignal): Promise<void> {
+  const script = await fetch(ENGINE_FILES.full, { signal })
+  if (!script.ok) throw new Error(`The engine script answered ${script.status}`)
+  await script.arrayBuffer()
+  const response = await fetch(FULL_WASM, { signal })
+  if (!response.ok || !response.body) throw new Error(`The engine file answered ${response.status}`)
+  const reader = response.body.getReader()
+  let received = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    received += value.byteLength
+    onProgress(received)
+  }
+  localStorage.setItem(DOWNLOADED_KEY, 'yes')
+}

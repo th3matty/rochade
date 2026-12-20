@@ -190,6 +190,9 @@ function Analysis() {
           </div>
           <p className="mt-2 min-h-10 text-sm" data-testid="line">{line.join(' ')}</p>
           <p className="mt-2 text-xs text-muted-foreground">{t(`analysis.build.${analysis.build}`)}</p>
+          {analysis.build === 'full' && analysis.status === 'loading' ? (
+            <p className="mt-1 text-xs text-muted-foreground" data-testid="engine-loading-full">{t('analysis.loadingFull')}</p>
+          ) : null}
         </section>
 
         <section className="rounded-lg border p-4">

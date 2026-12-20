@@ -1,7 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { checkFullBuild, fullBuildKnownAvailable, readEngineChoice, storeEngineChoice } from '@/features/engine/engine-settings'
+import { Button } from '@/components/ui/button'
+import {
+  checkFullBuild,
+  downloadFullBuild,
+  FULL_BUILD_BYTES,
+  fullBuildDownloaded,
+  fullBuildKnownAvailable,
+  readEngineChoice,
+  storeEngineChoice,
+} from '@/features/engine/engine-settings'
 import { needsIsolation, resolveBuild, type EngineChoice } from '@/features/engine/uci'
 import { Input } from '@/components/ui/input'
 import { readPlayerNames, storePlayerNames } from '@/features/games/my-color'
@@ -34,10 +43,41 @@ function Settings() {
     return null
   }
 
+  // The full build: whether this browser has it, and a download in progress.
+  const [full, setFull] = useState<{ state: 'unknown' | 'missing' | 'loading' | 'ready' | 'failed'; received: number }>({ state: 'unknown', received: 0 })
+  const [saved, setSaved] = useState(false)
+  const download = useRef<AbortController | null>(null)
+  useEffect(() => {
+    let current = true
+    void fullBuildDownloaded().then((has) => current && setFull((now) => (now.state === 'unknown' ? { state: has ? 'ready' : 'missing', received: 0 } : now)))
+    return () => {
+      current = false
+      // Leaving the page stops a download; what has arrived is not kept.
+      download.current?.abort()
+    }
+  }, [])
+
+  function startDownload() {
+    download.current?.abort()
+    const controller = new AbortController()
+    download.current = controller
+    setFull({ state: 'loading', received: 0 })
+    downloadFullBuild((received) => setFull({ state: 'loading', received }), controller.signal).then(
+      () => setFull({ state: 'ready', received: FULL_BUILD_BYTES }),
+      () => !controller.signal.aborted && setFull({ state: 'failed', received: 0 }),
+    )
+  }
+
   function choose(option: EngineChoice) {
     storeEngineChoice(option)
     setChoice(option)
+    setSaved(true)
+    // Choosing the full build fetches it right away, so the wait happens here and is visible.
+    if (option === 'full' && (full.state === 'missing' || full.state === 'failed')) startDownload()
   }
+
+  const megabytes = (bytes: number) => Math.round(bytes / 1_000_000)
+  const share = Math.min(99, Math.round((full.received / FULL_BUILD_BYTES) * 100))
 
   const running = resolveBuild(choice, { isolated, cores, fullAvailable })
 
@@ -79,6 +119,33 @@ function Settings() {
             )
           })}
         </div>
+        {choice === 'full' && fullAvailable && isolated ? (
+          <div className="flex flex-col gap-1.5 rounded-md border p-3 text-sm" data-testid="engine-download" role="status">
+            {full.state === 'loading' ? (
+              <>
+                <p>{t('settings.engine.download.loading', { done: megabytes(full.received), total: megabytes(FULL_BUILD_BYTES), share })}</p>
+                <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} aria-label={t('settings.engine.download.label')}>
+                  <div className="h-full bg-primary transition-[width]" style={{ width: `${share}%` }} />
+                </div>
+                <p className="text-xs text-muted-foreground">{t('settings.engine.download.stay')}</p>
+              </>
+            ) : null}
+            {full.state === 'ready' ? <p>{t('settings.engine.download.ready')}</p> : null}
+            {full.state === 'missing' ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p>{t('settings.engine.download.missing', { total: megabytes(FULL_BUILD_BYTES) })}</p>
+                <Button size="sm" onClick={startDownload}>{t('settings.engine.download.start')}</Button>
+              </div>
+            ) : null}
+            {full.state === 'failed' ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-destructive">{t('settings.engine.download.failed')}</p>
+                <Button size="sm" variant="outline" onClick={startDownload}>{t('settings.engine.download.retry')}</Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {saved ? <p className="text-sm text-muted-foreground" role="status" data-testid="engine-saved">{t('settings.engine.saved')}</p> : null}
         <p className="text-sm" data-testid="engine-running">
           {t('settings.engine.running', { build: t(`analysis.build.${running}`) })}
         </p>
