@@ -10,7 +10,8 @@ function Root() {
   if (!isSupabaseConfigured) {
     return (
       <AuthCard title={t('setup.title')}>
-        <p className="text-sm text-muted-foreground">{t('setup.body')}</p>
+        {/* On a built site there is no .env.local to fill in: the values come from the host at build time. */}
+        <p className="text-sm text-muted-foreground">{t(import.meta.env.DEV ? 'setup.body' : 'setup.deployed')}</p>
       </AuthCard>
     )
   }

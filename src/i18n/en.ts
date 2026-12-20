@@ -423,6 +423,7 @@ export const en = {
   },
   setup: {
     title: 'Supabase is not configured',
+    deployed: 'This site was built without its Supabase values. In the hosting project, set the environment variables VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY. The names must start with VITE_, and both values are public by design. Then deploy again: the values are read when the site is built.',
     body: 'Copy .env.example to .env.local, fill in the project URL and publishable key, then restart the dev server.',
   },
 }

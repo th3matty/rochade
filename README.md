@@ -57,7 +57,7 @@ Training works offline too. Each time Training or Today is opened with a connect
 ## Deploying to Vercel
 
 1. In Vercel, add a new project and import this repository. The framework preset is Vite; the build command (`pnpm build`) and output folder (`dist`) are detected.
-2. Under Settings > Environment Variables, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for Production (and Preview, if previews should work). Both are public by design.
+2. Under Settings > Environment Variables, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for Production (and Preview, if previews should work). The names must start with `VITE_`, or the build ignores them. Both values are public by design, so if Vercel warns that a public prefix exposes the value, set the variable's type to Config. Never give the secret (service-role) key a `VITE_` name. After changing a variable, redeploy: the values are read at build time.
 3. Deploy. `vercel.json` sends every path to the app and sets the two cross-origin isolation headers the multi-threaded engine needs.
 4. In Supabase under Authentication > URL Configuration, set the deployed address as Site URL and add `<address>/reset-password` to the redirect URLs.
 5. Check on the deployed address: sign in, open Settings, and see "Several threads are possible on this page".

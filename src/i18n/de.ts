@@ -425,6 +425,7 @@ export const de: Translation = {
   },
   setup: {
     title: 'Supabase ist nicht konfiguriert',
+    deployed: 'Diese Seite wurde ohne ihre Supabase-Werte gebaut. Setze im Hosting-Projekt die Umgebungsvariablen VITE_SUPABASE_URL und VITE_SUPABASE_PUBLISHABLE_KEY. Die Namen müssen mit VITE_ beginnen, und beide Werte sind bewusst öffentlich. Stelle die Seite danach neu bereit: Die Werte werden beim Bauen gelesen.',
     body: 'Kopiere .env.example nach .env.local, trage Projekt-URL und Publishable Key ein und starte den Dev-Server neu.',
   },
 }
