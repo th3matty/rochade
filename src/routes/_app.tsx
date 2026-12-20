@@ -22,6 +22,7 @@ const NAV = [
   { to: '/train', key: 'train', exact: false },
   { to: '/repertoire', key: 'repertoire', exact: false },
   { to: '/course', key: 'course', exact: false },
+  { to: '/progress', key: 'progress', exact: false },
   { to: '/analysis', key: 'analysis', exact: false },
   { to: '/settings', key: 'settings', exact: false },
 ] as const
