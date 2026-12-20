@@ -32,8 +32,15 @@ describe('playMove', () => {
     expect(playMove(fen, 'e1', 'g1')?.san).toBe('O-O')
   })
 
-  it('promotes to a queen', () => {
-    expect(playMove('8/P7/8/8/8/8/8/k6K w - - 0 1', 'a7', 'a8')?.san).toBe('a8=Q+')
+  it('promotes to a queen unless another piece is chosen', () => {
+    const fen = '8/P7/8/8/8/8/8/k6K w - - 0 1'
+    expect(playMove(fen, 'a7', 'a8')?.san).toBe('a8=Q+')
+    expect(playMove(fen, 'a7', 'a8', 'knight')?.san).toBe('a8=N')
+    expect(playMove(fen, 'a7', 'a8', 'rook')?.san).toBe('a8=R+')
+  })
+
+  it('ignores the promotion piece for other moves', () => {
+    expect(playMove(INITIAL_FEN, 'e2', 'e4', 'knight')?.san).toBe('e4')
   })
 })
 

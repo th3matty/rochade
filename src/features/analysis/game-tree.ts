@@ -1,4 +1,4 @@
-import { playMove, type ParsedGame, type ParsedMove } from '@/features/board/position'
+import { playMove, type ParsedGame, type ParsedMove, type PromotionPiece } from '@/features/board/position'
 
 /**
  * A game as a tree of positions. Node 0 is the starting position; every other node is the position
@@ -58,12 +58,19 @@ export function treeFromGame(game: ParsedGame): GameTree {
  * Plays a move from the position at `at`. A move already in the tree is followed; a new one becomes
  * the continuation, or a variation when the position already has one. Null when the move is illegal.
  */
-export function addMove(tree: GameTree, at: number, from: string, to: string): { tree: GameTree; cursor: number } | null {
+export function addMove(
+  tree: GameTree,
+  at: number,
+  from: string,
+  to: string,
+  promotion?: PromotionPiece,
+): { tree: GameTree; cursor: number } | null {
   const parent = tree.nodes[at]
-  const existing = parent.children.find((id) => tree.nodes[id].from === from && tree.nodes[id].to === to)
-  if (existing !== undefined) return { tree, cursor: existing }
-  const played = playMove(parent.fen, from, to)
+  const played = playMove(parent.fen, from, to, promotion)
   if (!played) return null
+  // The notation tells promotions to different pieces apart, which the two squares do not.
+  const existing = parent.children.find((id) => tree.nodes[id].san === played.san)
+  if (existing !== undefined) return { tree, cursor: existing }
   const id = tree.nodes.length
   const node: TreeNode = { ...played, id, parent: at, children: [], from, to, ply: parent.ply + 1, before: [], comments: [], nags: [] }
   const nodes = tree.nodes.map((other) => (other.id === at ? { ...other, children: [...other.children, id] } : other))

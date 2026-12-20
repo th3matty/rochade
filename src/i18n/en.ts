@@ -65,6 +65,7 @@ export const en = {
       blunder_other: 'Blunders',
     },
   },
+  board: { promotion: { title: 'Promote to', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight' } },
   games: {
     title: 'Games',
     count_one: '{{count}} game',

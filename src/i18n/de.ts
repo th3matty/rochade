@@ -67,6 +67,7 @@ export const de: Translation = {
       blunder_other: 'Patzer',
     },
   },
+  board: { promotion: { title: 'Umwandeln in', queen: 'Dame', rook: 'Turm', bishop: 'Läufer', knight: 'Springer' } },
   games: {
     title: 'Partien',
     count_one: '{{count}} Partie',

@@ -38,18 +38,25 @@ export function viewPosition(fen: string): PositionView | null {
   }
 }
 
+export type PromotionPiece = 'queen' | 'rook' | 'bishop' | 'knight'
+
 /**
  * Plays a move given as two squares and returns the new FEN and the move in SAN, or null if illegal.
- * Pawns reaching the last rank promote to a queen.
+ * `promotion` is the piece a pawn becomes on the last rank; it is ignored for every other move.
  */
-export function playMove(fen: string, from: string, to: string): { fen: string; san: string } | null {
+export function playMove(
+  fen: string,
+  from: string,
+  to: string,
+  promotion: PromotionPiece = 'queen',
+): { fen: string; san: string } | null {
   const position = load(fen)
   const fromSquare = parseSquare(from)
   const toSquare = parseSquare(to)
   if (!position || fromSquare === undefined || toSquare === undefined) return null
   const isPawn = position.board.get(fromSquare)?.role === 'pawn'
   const lastRank = to.endsWith('8') || to.endsWith('1')
-  const move = { from: fromSquare, to: toSquare, promotion: isPawn && lastRank ? ('queen' as const) : undefined }
+  const move = { from: fromSquare, to: toSquare, promotion: isPawn && lastRank ? promotion : undefined }
   if (!position.isLegal(move)) return null
   const san = makeSanAndPlay(position, move)
   return { fen: makeFen(position.toSetup()), san }

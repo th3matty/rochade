@@ -64,6 +64,16 @@ describe('addMove', () => {
     expect(game.nodes[e4].children).toHaveLength(1)
   })
 
+  it('keeps promotions to different pieces apart', () => {
+    const start = emptyTree('8/P7/8/8/8/8/8/k6K w - - 0 1')
+    const queen = addMove(start, ROOT, 'a7', 'a8')!
+    const knight = addMove(queen.tree, ROOT, 'a7', 'a8', 'knight')!
+    expect(sans(knight.tree, knight.tree.nodes[ROOT].children)).toEqual(['a8=Q+', 'a8=N'])
+    const again = addMove(knight.tree, ROOT, 'a7', 'a8', 'knight')!
+    expect(again.tree).toBe(knight.tree)
+    expect(again.cursor).toBe(knight.cursor)
+  })
+
   it('rejects an illegal move', () => {
     expect(addMove(emptyTree(INITIAL_FEN), ROOT, 'e2', 'e5')).toBeNull()
   })

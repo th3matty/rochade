@@ -1,5 +1,5 @@
 import { useMemo, useReducer } from 'react'
-import { INITIAL_FEN, parsePgnTree, viewPosition, type PositionView } from '@/features/board/position'
+import { INITIAL_FEN, parsePgnTree, viewPosition, type PositionView, type PromotionPiece } from '@/features/board/position'
 import { addMove, emptyTree, lineEnd, ROOT, sibling, treeFromGame, type GameTree } from './game-tree'
 
 type Players = { white?: string; black?: string; result?: string }
@@ -16,7 +16,7 @@ type State = {
 }
 
 type Action =
-  | { type: 'move'; from: string; to: string }
+  | { type: 'move'; from: string; to: string; promotion?: PromotionPiece }
   | { type: 'goto'; cursor: number }
   | { type: 'step'; to: 'previous' | 'next' | 'first' | 'last' | 'variationBefore' | 'variationAfter' }
   | { type: 'load'; tree: GameTree; players: Players; sourceId?: string }
@@ -27,7 +27,7 @@ function reducer(state: State, action: Action): State {
   const { tree, cursor } = state
   switch (action.type) {
     case 'move': {
-      const result = addMove(tree, cursor, action.from, action.to)
+      const result = addMove(tree, cursor, action.from, action.to, action.promotion)
       return result ? { ...state, ...result } : state
     }
     case 'goto':
@@ -72,7 +72,7 @@ export function useGame() {
     players: state.players,
     version: state.version,
     sourceId: state.sourceId,
-    move: (from: string, to: string) => dispatch({ type: 'move', from, to }),
+    move: (from: string, to: string, promotion?: PromotionPiece) => dispatch({ type: 'move', from, to, promotion }),
     goTo: (cursor: number) => dispatch({ type: 'goto', cursor }),
     step: (to: Extract<Action, { type: 'step' }>['to']) => dispatch({ type: 'step', to }),
     reset: () => dispatch({ type: 'load', tree: EMPTY.tree, players: {} }),
