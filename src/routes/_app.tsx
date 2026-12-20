@@ -37,6 +37,9 @@ function AppLayout() {
           <Link to="/games" className="text-sm text-muted-foreground [&.active]:text-foreground">
             {t('nav.games')}
           </Link>
+          <Link to="/repertoire" className="text-sm text-muted-foreground [&.active]:text-foreground">
+            {t('nav.repertoire')}
+          </Link>
           <Link to="/analysis" className="text-sm text-muted-foreground [&.active]:text-foreground">
             {t('nav.analysis')}
           </Link>

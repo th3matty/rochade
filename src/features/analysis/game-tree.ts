@@ -93,6 +93,27 @@ export function sibling(tree: GameTree, id: number, step: 1 | -1): number {
   return siblings[siblings.indexOf(id) + step] ?? id
 }
 
+export type TreeStep = 'previous' | 'next' | 'first' | 'last' | 'variationBefore' | 'variationAfter'
+
+/** Where a navigation step from `id` leads; `id` itself when there is nowhere to go. */
+export function stepFrom(tree: GameTree, id: number, to: TreeStep): number {
+  const node = tree.nodes[id]
+  switch (to) {
+    case 'previous':
+      return node.parent ?? id
+    case 'next':
+      return node.children.at(0) ?? id
+    case 'first':
+      return ROOT
+    case 'last':
+      return lineEnd(tree, id)
+    case 'variationBefore':
+      return sibling(tree, id, -1)
+    case 'variationAfter':
+      return sibling(tree, id, 1)
+  }
+}
+
 const GLYPHS: Record<number, string> = { 1: '!', 2: '?', 3: '!!', 4: '??', 5: '!?', 6: '?!' }
 
 /** "!", "??" and the like for a move's annotation glyphs. */

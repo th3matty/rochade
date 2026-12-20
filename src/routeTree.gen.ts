@@ -16,6 +16,8 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAnalysisRouteImport } from './routes/_app/analysis'
 import { Route as AppGamesRouteImport } from './routes/_app/games'
+import { Route as AppRepertoireIndexRouteImport } from './routes/_app/repertoire/index'
+import { Route as AppRepertoireIdRouteImport } from './routes/_app/repertoire/$id'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -51,6 +53,16 @@ const AppGamesRoute = AppGamesRouteImport.update({
   path: '/games',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRepertoireIndexRoute = AppRepertoireIndexRouteImport.update({
+  id: '/repertoire/',
+  path: '/repertoire/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRepertoireIdRoute = AppRepertoireIdRouteImport.update({
+  id: '/repertoire/$id',
+  path: '/repertoire/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -59,6 +71,8 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/analysis': typeof AppAnalysisRoute
   '/games': typeof AppGamesRoute
+  '/repertoire/$id': typeof AppRepertoireIdRoute
+  '/repertoire/': typeof AppRepertoireIndexRoute
 }
 export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
@@ -67,6 +81,8 @@ export interface FileRoutesByTo {
   '/analysis': typeof AppAnalysisRoute
   '/games': typeof AppGamesRoute
   '/': typeof AppIndexRoute
+  '/repertoire/$id': typeof AppRepertoireIdRoute
+  '/repertoire': typeof AppRepertoireIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -77,6 +93,8 @@ export interface FileRoutesById {
   '/_app/analysis': typeof AppAnalysisRoute
   '/_app/games': typeof AppGamesRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/repertoire/$id': typeof AppRepertoireIdRoute
+  '/_app/repertoire/': typeof AppRepertoireIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -87,6 +105,8 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/analysis'
     | '/games'
+    | '/repertoire/$id'
+    | '/repertoire/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/forgot-password'
@@ -95,6 +115,8 @@ export interface FileRouteTypes {
     | '/analysis'
     | '/games'
     | '/'
+    | '/repertoire/$id'
+    | '/repertoire'
   id:
     | '__root__'
     | '/_app'
@@ -104,6 +126,8 @@ export interface FileRouteTypes {
     | '/_app/analysis'
     | '/_app/games'
     | '/_app/'
+    | '/_app/repertoire/$id'
+    | '/_app/repertoire/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -164,6 +188,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGamesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/repertoire/': {
+      id: '/_app/repertoire/'
+      path: '/repertoire'
+      fullPath: '/repertoire/'
+      preLoaderRoute: typeof AppRepertoireIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/repertoire/$id': {
+      id: '/_app/repertoire/$id'
+      path: '/repertoire/$id'
+      fullPath: '/repertoire/$id'
+      preLoaderRoute: typeof AppRepertoireIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -171,12 +209,16 @@ interface AppRouteChildren {
   AppAnalysisRoute: typeof AppAnalysisRoute
   AppGamesRoute: typeof AppGamesRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppRepertoireIdRoute: typeof AppRepertoireIdRoute
+  AppRepertoireIndexRoute: typeof AppRepertoireIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAnalysisRoute: AppAnalysisRoute,
   AppGamesRoute: AppGamesRoute,
   AppIndexRoute: AppIndexRoute,
+  AppRepertoireIdRoute: AppRepertoireIdRoute,
+  AppRepertoireIndexRoute: AppRepertoireIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

@@ -1,0 +1,134 @@
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/components/ui/button'
+import { ROOT, stepFrom } from '@/features/analysis/game-tree'
+import { MoveList } from '@/features/analysis/move-list'
+import { useTreeKeys } from '@/features/analysis/use-tree-keys'
+import { Board } from '@/features/board/board'
+import { viewPosition, type PositionView, type PromotionPiece } from '@/features/board/position'
+import {
+  useAddRepertoireMove,
+  useDeleteRepertoireMove,
+  useRepertoireMoves,
+  useRepertoires,
+} from '@/features/repertoire/repertoire-api'
+import { buildRepertoireTree, lineText, planMove, transpositions } from '@/features/repertoire/repertoire-tree'
+
+export const Route = createFileRoute('/_app/repertoire/$id')({ component: RepertoireEditor })
+
+const NO_ROWS: never[] = []
+
+function RepertoireEditor() {
+  const { t } = useTranslation()
+  const { id } = Route.useParams()
+  const repertoires = useRepertoires()
+  const repertoire = repertoires.data?.find((item) => item.id === id)
+  const moves = useRepertoireMoves(id)
+  const addMove = useAddRepertoireMove(id)
+  const deleteMove = useDeleteRepertoireMove(id)
+
+  const { tree, rowIds, nodeOf } = useMemo(() => buildRepertoireTree(moves.data ?? NO_ROWS), [moves.data])
+  // The cursor is kept as a row id, so it survives the tree being rebuilt after every change.
+  const [cursorRow, setCursorRow] = useState<string | null>(null)
+  const cursor = (cursorRow && nodeOf.get(cursorRow)) || ROOT
+  const node = tree.nodes[cursor]
+  const view = useMemo(() => viewPosition(node.fen) as PositionView, [node.fen])
+  const lastMove = useMemo<[string, string] | undefined>(
+    () => (node.from && node.to ? [node.from, node.to] : undefined),
+    [node.from, node.to],
+  )
+  const goTo = (nodeId: number) => setCursorRow(rowIds[nodeId] ?? null)
+  useTreeKeys((to) => goTo(stepFrom(tree, cursor, to)))
+
+  function onMove(from: string, to: string, promotion?: PromotionPiece) {
+    const plan = planMove(tree, cursor, from, to, promotion)
+    if (!plan) return
+    if ('existing' in plan) return goTo(plan.existing)
+    addMove.mutate({ ...plan.insert, parent_id: rowIds[cursor] ?? null }, { onSuccess: (row) => setCursorRow(row.id) })
+  }
+
+  function onDelete() {
+    const rowId = rowIds[cursor]
+    if (!rowId) return
+    let following = 0
+    const count = (nodeId: number) => tree.nodes[nodeId].children.forEach((child) => ((following += 1), count(child)))
+    count(cursor)
+    const move = lineText(tree, cursor)
+    const question = following === 0 ? t('repertoire.confirmDeleteMove', { move }) : t('repertoire.confirmDeleteLine', { move, count: following })
+    if (!window.confirm(question)) return
+    const parent = node.parent ?? ROOT
+    deleteMove.mutate(rowId, { onSuccess: () => setCursorRow(rowIds[parent] ?? null) })
+  }
+
+  if (repertoires.isPending || moves.isPending) return <p className="text-sm text-muted-foreground">{t('repertoire.loading')}</p>
+  if (repertoires.isError || moves.isError) return <p role="alert" className="text-sm text-destructive">{t('repertoire.loadError')}</p>
+  if (!repertoire) return <p role="alert" className="text-sm text-destructive">{t('repertoire.notFound')}</p>
+
+  const others = transpositions(tree, cursor)
+  const atStart = node.parent === null
+  const atEnd = node.children.length === 0
+  const moveCount = tree.nodes.length - 1
+
+  return (
+    <div className="mx-auto flex max-w-5xl gap-6">
+      <div className="w-full max-w-[560px] self-start">
+        <Board
+          fen={view.fen}
+          orientation={repertoire.color}
+          turn={view.turn}
+          inCheck={view.inCheck}
+          // No moves while one is being saved, so two moves cannot land on the same position at once.
+          dests={addMove.isPending ? new Map() : view.dests}
+          lastMove={lastMove}
+          onMove={onMove}
+        />
+      </div>
+
+      <aside className="flex min-w-64 flex-1 flex-col gap-4">
+        <div>
+          <Link to="/repertoire" className="text-xs text-muted-foreground hover:underline">‹ {t('repertoire.back')}</Link>
+          <div className="flex items-baseline justify-between gap-2">
+            <h1 className="text-xl font-semibold" data-testid="repertoire-name">{repertoire.name}</h1>
+            <span className="text-sm text-muted-foreground">
+              {t(`repertoire.${repertoire.color}`)} · {t('repertoire.moveCount', { count: moveCount })}
+            </span>
+          </div>
+        </div>
+
+        <section className="rounded-lg border p-4">
+          {moveCount > 0 ? (
+            <MoveList tree={tree} cursor={cursor} onSelect={goTo} />
+          ) : (
+            <p className="text-sm text-muted-foreground">{t('repertoire.noMoves')}</p>
+          )}
+          <div className="mt-3 flex gap-1">
+            <Button variant="outline" size="sm" aria-label={t('analysis.first')} disabled={atStart} onClick={() => goTo(ROOT)}>«</Button>
+            <Button variant="outline" size="sm" aria-label={t('analysis.previous')} disabled={atStart} onClick={() => goTo(stepFrom(tree, cursor, 'previous'))}>‹</Button>
+            <Button variant="outline" size="sm" aria-label={t('analysis.next')} disabled={atEnd} onClick={() => goTo(stepFrom(tree, cursor, 'next'))}>›</Button>
+            <Button variant="outline" size="sm" aria-label={t('analysis.last')} disabled={atEnd} onClick={() => goTo(stepFrom(tree, cursor, 'last'))}>»</Button>
+            <Button variant="outline" size="sm" className="ml-auto" disabled={atStart || deleteMove.isPending} onClick={onDelete}>
+              {t('repertoire.deleteMove')}
+            </Button>
+          </div>
+          {addMove.isError || deleteMove.isError ? <p role="alert" className="mt-2 text-sm text-destructive">{t('repertoire.saveError')}</p> : null}
+        </section>
+
+        {others.length > 0 ? (
+          <section className="rounded-lg border p-4 text-sm" data-testid="transpositions">
+            <h2 className="mb-1 font-medium">{t('repertoire.transposition')}</h2>
+            <ul>
+              {others.map((other) => (
+                <li key={other}>
+                  <button type="button" className="rounded px-1 text-left hover:bg-muted" onClick={() => goTo(other)}>
+                    {lineText(tree, other)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </aside>
+    </div>
+  )
+}

@@ -10,6 +10,7 @@ import { MoveList } from '@/features/analysis/move-list'
 import { markMoves, summarize, type Mark } from '@/features/analysis/review'
 import { useGame } from '@/features/analysis/use-game'
 import { useReview } from '@/features/analysis/use-review'
+import { useTreeKeys } from '@/features/analysis/use-tree-keys'
 import { Board, type Arrow } from '@/features/board/board'
 import { lineToSan, type Color } from '@/features/board/position'
 import { formatScore, scoreForWhite } from '@/features/engine/uci'
@@ -91,24 +92,7 @@ function Analysis() {
   }
 
   const { cursor, goTo, step, atStart, atEnd } = game
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return
-      if (event.key === 'ArrowLeft') step('previous')
-      else if (event.key === 'ArrowRight') step('next')
-      else if (event.key === 'ArrowUp') step('variationBefore')
-      else if (event.key === 'ArrowDown') step('variationAfter')
-      else if (event.key === 'Home') step('first')
-      else if (event.key === 'End') step('last')
-      else return
-      event.preventDefault()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-    // `step` only dispatches; it is a new function on every render but always does the same.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  useTreeKeys(step)
 
   const hasMoves = tree.nodes.length > 1
   const { white, black, result } = game.players

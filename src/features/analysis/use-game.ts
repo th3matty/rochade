@@ -1,6 +1,6 @@
 import { useMemo, useReducer } from 'react'
 import { INITIAL_FEN, parsePgnTree, viewPosition, type PositionView, type PromotionPiece } from '@/features/board/position'
-import { addMove, emptyTree, lineEnd, ROOT, sibling, treeFromGame, type GameTree } from './game-tree'
+import { addMove, emptyTree, ROOT, stepFrom, treeFromGame, type GameTree, type TreeStep } from './game-tree'
 
 type Players = { white?: string; black?: string; result?: string }
 
@@ -18,7 +18,7 @@ type State = {
 type Action =
   | { type: 'move'; from: string; to: string; promotion?: PromotionPiece }
   | { type: 'goto'; cursor: number }
-  | { type: 'step'; to: 'previous' | 'next' | 'first' | 'last' | 'variationBefore' | 'variationAfter' }
+  | { type: 'step'; to: TreeStep }
   | { type: 'load'; tree: GameTree; players: Players; sourceId?: string }
 
 const EMPTY: State = { tree: emptyTree(INITIAL_FEN), cursor: ROOT, players: {}, version: 0 }
@@ -32,18 +32,8 @@ function reducer(state: State, action: Action): State {
     }
     case 'goto':
       return tree.nodes[action.cursor] ? { ...state, cursor: action.cursor } : state
-    case 'step': {
-      const node = tree.nodes[cursor]
-      const target = {
-        previous: node.parent ?? cursor,
-        next: node.children.at(0) ?? cursor,
-        first: ROOT,
-        last: lineEnd(tree, cursor),
-        variationBefore: sibling(tree, cursor, -1),
-        variationAfter: sibling(tree, cursor, 1),
-      }[action.to]
-      return { ...state, cursor: target }
-    }
+    case 'step':
+      return { ...state, cursor: stepFrom(tree, cursor, action.to) }
     case 'load':
       return { tree: action.tree, cursor: ROOT, players: action.players, version: state.version + 1, sourceId: action.sourceId }
   }
@@ -74,7 +64,7 @@ export function useGame() {
     sourceId: state.sourceId,
     move: (from: string, to: string, promotion?: PromotionPiece) => dispatch({ type: 'move', from, to, promotion }),
     goTo: (cursor: number) => dispatch({ type: 'goto', cursor }),
-    step: (to: Extract<Action, { type: 'step' }>['to']) => dispatch({ type: 'step', to }),
+    step: (to: TreeStep) => dispatch({ type: 'step', to }),
     reset: () => dispatch({ type: 'load', tree: EMPTY.tree, players: {} }),
     /** Accepts a FEN (one position) or a PGN (a game with its moves). `sourceId` names the library game it came from. */
     load: (input: string, sourceId?: string): LoadResult => {
