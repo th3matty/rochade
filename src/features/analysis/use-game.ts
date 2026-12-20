@@ -1,19 +1,12 @@
 import { useMemo, useReducer } from 'react'
-import {
-  INITIAL_FEN,
-  parsePgnMainline,
-  playMove,
-  viewPosition,
-  type GameStep,
-  type PositionView,
-} from '@/features/board/position'
+import { INITIAL_FEN, parsePgnTree, viewPosition, type PositionView } from '@/features/board/position'
+import { addMove, emptyTree, lineEnd, ROOT, sibling, treeFromGame, type GameTree } from './game-tree'
 
 type Players = { white?: string; black?: string; result?: string }
 
 type State = {
-  start: string
-  steps: GameStep[]
-  /** Number of moves played on the board: 0 is the starting position, steps.length the end. */
+  tree: GameTree
+  /** Id of the node whose position is on the board. */
   cursor: number
   players: Players
 }
@@ -21,67 +14,76 @@ type State = {
 type Action =
   | { type: 'move'; from: string; to: string }
   | { type: 'goto'; cursor: number }
-  | { type: 'load'; start: string; steps: GameStep[]; players: Players }
+  | { type: 'step'; to: 'previous' | 'next' | 'first' | 'last' | 'variationBefore' | 'variationAfter' }
+  | { type: 'load'; tree: GameTree; players: Players }
 
-const EMPTY: State = { start: INITIAL_FEN, steps: [], cursor: 0, players: {} }
-
-function fenAt(state: State, cursor: number): string {
-  return cursor === 0 ? state.start : (state.steps.at(cursor - 1)?.fen ?? state.start)
-}
+const EMPTY: State = { tree: emptyTree(INITIAL_FEN), cursor: ROOT, players: {} }
 
 function reducer(state: State, action: Action): State {
+  const { tree, cursor } = state
   switch (action.type) {
     case 'move': {
-      const next = state.steps.at(state.cursor)
-      // Replaying the game's own next move just steps forward.
-      if (next && next.from === action.from && next.to === action.to) return { ...state, cursor: state.cursor + 1 }
-      const result = playMove(fenAt(state, state.cursor), action.from, action.to)
-      if (!result) return state
-      // A different move replaces the rest of the line until variations exist.
-      const steps = [...state.steps.slice(0, state.cursor), { ...result, from: action.from, to: action.to }]
-      return { ...state, steps, cursor: steps.length }
+      const result = addMove(tree, cursor, action.from, action.to)
+      return result ? { ...state, ...result } : state
     }
     case 'goto':
-      return { ...state, cursor: Math.max(0, Math.min(state.steps.length, action.cursor)) }
+      return tree.nodes[action.cursor] ? { ...state, cursor: action.cursor } : state
+    case 'step': {
+      const node = tree.nodes[cursor]
+      const target = {
+        previous: node.parent ?? cursor,
+        next: node.children.at(0) ?? cursor,
+        first: ROOT,
+        last: lineEnd(tree, cursor),
+        variationBefore: sibling(tree, cursor, -1),
+        variationAfter: sibling(tree, cursor, 1),
+      }[action.to]
+      return { ...state, cursor: target }
+    }
     case 'load':
-      return { start: action.start, steps: action.steps, cursor: 0, players: action.players }
+      return { tree: action.tree, cursor: ROOT, players: action.players }
   }
 }
 
 export type LoadResult = { ok: true } | { ok: false; reason: 'invalid' } | { ok: false; reason: 'illegal'; san: string; ply: number }
 
-/** A single line of moves with a cursor. Variations arrive with the game viewer. */
+/** A game as a move tree with a cursor. Moves played on the board that leave the game become variations. */
 export function useGame() {
   const [state, dispatch] = useReducer(reducer, EMPTY)
-  const fen = fenAt(state, state.cursor)
-  // Every FEN in the state came from viewPosition, playMove or the PGN reader, so it is valid here.
-  const view = useMemo(() => viewPosition(fen) as PositionView, [fen])
-  const last = state.cursor > 0 ? state.steps.at(state.cursor - 1) : undefined
-  const lastMove = useMemo<[string, string] | undefined>(() => (last ? [last.from, last.to] : undefined), [last])
+  const node = state.tree.nodes[state.cursor]
+  // Every FEN in the tree came from viewPosition, playMove or the PGN reader, so it is valid here.
+  const view = useMemo(() => viewPosition(node.fen) as PositionView, [node.fen])
+  const lastMove = useMemo<[string, string] | undefined>(
+    () => (node.from && node.to ? [node.from, node.to] : undefined),
+    [node.from, node.to],
+  )
 
   return {
     view,
     lastMove,
-    steps: state.steps,
+    tree: state.tree,
     cursor: state.cursor,
+    atStart: node.parent === null,
+    atEnd: node.children.length === 0,
     players: state.players,
     move: (from: string, to: string) => dispatch({ type: 'move', from, to }),
     goTo: (cursor: number) => dispatch({ type: 'goto', cursor }),
+    step: (to: Extract<Action, { type: 'step' }>['to']) => dispatch({ type: 'step', to }),
     reset: () => dispatch({ type: 'load', ...EMPTY }),
     /** Accepts a FEN (one position) or a PGN (a game with its moves). */
     load: (input: string): LoadResult => {
       const text = input.trim()
       const position = viewPosition(text)
       if (position) {
-        dispatch({ type: 'load', start: position.fen, steps: [], players: {} })
+        dispatch({ type: 'load', tree: emptyTree(position.fen), players: {} })
         return { ok: true }
       }
-      const game = parsePgnMainline(text)
+      const game = parsePgnTree(text)
       if ('error' in game) {
         return game.error === 'illegal' ? { ok: false, reason: 'illegal', san: game.san, ply: game.ply } : { ok: false, reason: 'invalid' }
       }
-      const { start, steps, ...players } = game
-      dispatch({ type: 'load', start, steps, players })
+      const { white, black, result } = game
+      dispatch({ type: 'load', tree: treeFromGame(game), players: { white, black, result } })
       return { ok: true }
     },
   }

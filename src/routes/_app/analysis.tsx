@@ -63,23 +63,27 @@ function Analysis() {
     }
   }
 
-  const { cursor, steps, goTo } = game
+  const { cursor, tree, goTo, step, atStart, atEnd } = game
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return
-      if (event.key === 'ArrowLeft') goTo(cursor - 1)
-      else if (event.key === 'ArrowRight') goTo(cursor + 1)
-      else if (event.key === 'Home') goTo(0)
-      else if (event.key === 'End') goTo(steps.length)
+      if (event.key === 'ArrowLeft') step('previous')
+      else if (event.key === 'ArrowRight') step('next')
+      else if (event.key === 'ArrowUp') step('variationBefore')
+      else if (event.key === 'ArrowDown') step('variationAfter')
+      else if (event.key === 'Home') step('first')
+      else if (event.key === 'End') step('last')
       else return
       event.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [cursor, steps.length, goTo])
+    // `step` only dispatches; it is a new function on every render but always does the same.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
-  const blackStarts = steps.length > 0 && (cursor % 2 === 0 ? view.turn === 'black' : view.turn === 'white')
+  const hasMoves = tree.nodes.length > 1
   const { white, black, result } = game.players
 
   return (
@@ -120,16 +124,16 @@ function Analysis() {
             </h2>
             {result ? <span className="text-xs text-muted-foreground">{result}</span> : null}
           </div>
-          {steps.length > 0 ? (
-            <MoveList steps={steps} cursor={cursor} blackStarts={blackStarts} onSelect={goTo} />
+          {hasMoves ? (
+            <MoveList tree={tree} cursor={cursor} onSelect={goTo} />
           ) : (
             <p className="text-sm text-muted-foreground">{t('analysis.noMoves')}</p>
           )}
           <div className="mt-3 flex gap-1">
-            <Button variant="outline" size="sm" aria-label={t('analysis.first')} disabled={cursor === 0} onClick={() => goTo(0)}>«</Button>
-            <Button variant="outline" size="sm" aria-label={t('analysis.previous')} disabled={cursor === 0} onClick={() => goTo(cursor - 1)}>‹</Button>
-            <Button variant="outline" size="sm" aria-label={t('analysis.next')} disabled={cursor === steps.length} onClick={() => goTo(cursor + 1)}>›</Button>
-            <Button variant="outline" size="sm" aria-label={t('analysis.last')} disabled={cursor === steps.length} onClick={() => goTo(steps.length)}>»</Button>
+            <Button variant="outline" size="sm" aria-label={t('analysis.first')} disabled={atStart} onClick={() => step('first')}>«</Button>
+            <Button variant="outline" size="sm" aria-label={t('analysis.previous')} disabled={atStart} onClick={() => step('previous')}>‹</Button>
+            <Button variant="outline" size="sm" aria-label={t('analysis.next')} disabled={atEnd} onClick={() => step('next')}>›</Button>
+            <Button variant="outline" size="sm" aria-label={t('analysis.last')} disabled={atEnd} onClick={() => step('last')}>»</Button>
           </div>
         </section>
 

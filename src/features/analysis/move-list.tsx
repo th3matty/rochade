@@ -1,44 +1,77 @@
-import { useEffect, useRef } from 'react'
-import type { GameStep } from '@/features/board/position'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { glyphs, moveNumber, ROOT, type GameTree } from './game-tree'
 
 type Props = {
-  steps: GameStep[]
+  tree: GameTree
+  /** Id of the node on the board. */
   cursor: number
-  /** True when Black makes the first move of the line (a position loaded with Black to move). */
-  blackStarts: boolean
   onSelect: (cursor: number) => void
 }
 
-/** Numbered moves; the move that led to the current position is highlighted. */
-export function MoveList({ steps, cursor, blackStarts, onSelect }: Props) {
+/**
+ * The game as text: the main line flows, variations are indented beneath the move they replace,
+ * comments sit between the moves. The move that led to the current position is highlighted.
+ */
+export function MoveList({ tree, cursor, onSelect }: Props) {
   const currentRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     currentRef.current?.scrollIntoView({ block: 'nearest' })
   }, [cursor])
 
-  const offset = blackStarts ? 1 : 0
-  return (
-    <ol className="flex max-h-64 flex-wrap content-start gap-x-1 gap-y-0.5 overflow-y-auto text-sm" data-testid="moves">
-      {steps.map((step, index) => {
-        const ply = index + offset
-        const number = Math.floor(ply / 2) + 1
-        const showNumber = ply % 2 === 0 || index === 0
-        const current = index + 1 === cursor
-        return (
-          <li key={index} className="flex items-baseline gap-1">
-            {showNumber ? <span className="text-muted-foreground">{ply % 2 === 0 ? `${number}.` : `${number}…`}</span> : null}
-            <button
-              ref={current ? currentRef : undefined}
-              type="button"
-              aria-current={current ? 'step' : undefined}
-              onClick={() => onSelect(index + 1)}
-              className="rounded px-1 hover:bg-muted aria-[current=step]:bg-primary aria-[current=step]:text-primary-foreground"
-            >
-              {step.san}
-            </button>
-          </li>
+  const comment = (key: string, texts: string[]) =>
+    texts.length > 0 ? (
+      <span key={key} className="text-muted-foreground italic">
+        {texts.join(' ')}{' '}
+      </span>
+    ) : null
+
+  /** One line of moves starting at `first`, with the variations that branch off along the way. */
+  function line(first: number): ReactNode[] {
+    const parts: ReactNode[] = []
+    // A black move needs its number again after anything that interrupts the flow.
+    let numberNext = true
+    for (let id: number | undefined = first; id !== undefined; id = tree.nodes[id].children.at(0)) {
+      const node = tree.nodes[id]
+      const current = id === cursor
+      if (node.before.length > 0) numberNext = true
+      parts.push(comment(`b${id}`, node.before))
+      parts.push(
+        <span key={id} className="inline-flex items-baseline gap-0.5">
+          {numberNext || node.ply % 2 === 1 ? <span className="text-muted-foreground">{moveNumber(node.ply)}</span> : null}
+          <button
+            ref={current ? currentRef : undefined}
+            type="button"
+            aria-current={current ? 'step' : undefined}
+            onClick={() => onSelect(node.id)}
+            className="rounded px-1 text-foreground hover:bg-muted aria-[current=step]:bg-primary aria-[current=step]:text-primary-foreground"
+          >
+            {node.san}
+            {glyphs(node.nags)}
+          </button>
+        </span>,
+        ' ',
+      )
+      parts.push(comment(`c${id}`, node.comments))
+      // Alternatives to this move are the other children of its parent; they are shown after the main choice.
+      const siblings = tree.nodes[node.parent ?? ROOT].children
+      const variations = siblings[0] === id ? siblings.slice(1) : []
+      for (const variation of variations) {
+        parts.push(
+          <div key={`v${variation}`} data-testid="variation" className="my-0.5 ml-2 border-l-2 pl-2 text-muted-foreground">
+            {line(variation)}
+          </div>,
         )
-      })}
-    </ol>
+      }
+      numberNext = node.comments.length > 0 || variations.length > 0
+    }
+    return parts
+  }
+
+  const root = tree.nodes[ROOT]
+  return (
+    <div className="max-h-80 overflow-y-auto text-sm leading-6" data-testid="moves">
+      {comment('intro', root.comments)}
+      {root.children.length > 0 ? line(root.children[0]) : null}
+    </div>
   )
 }

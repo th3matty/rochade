@@ -1,7 +1,7 @@
 import { Chess } from 'chessops/chess'
 import { chessgroundDests } from 'chessops/compat'
 import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen'
-import { parsePgn, startingPosition } from 'chessops/pgn'
+import { parseComment, parsePgn, startingPosition, type Node, type PgnNodeData } from 'chessops/pgn'
 import { makeSanAndPlay, parseSan } from 'chessops/san'
 import { makeSquare, parseSquare, parseUci } from 'chessops/util'
 
@@ -70,9 +70,22 @@ export function lineToSan(fen: string, uciMoves: string[]): string[] {
 
 export type GameStep = { fen: string; san: string; from: string; to: string }
 
+/** A move in a parsed game. `children[0]` continues the line; the rest are alternatives to it. */
+export type ParsedMove = GameStep & {
+  /** Comments written before the move (at the start of a variation) and after it, without engine tags. */
+  before: string[]
+  comments: string[]
+  /** Numeric annotation glyphs: 1 is "!", 2 is "?", and so on. */
+  nags: number[]
+  children: ParsedMove[]
+}
+
 export type ParsedGame = {
   start: string
-  steps: GameStep[]
+  /** First moves from the starting position: the main line first, then alternatives. */
+  moves: ParsedMove[]
+  /** Comments before the first move. */
+  comments: string[]
   white?: string
   black?: string
   result?: string
@@ -80,32 +93,73 @@ export type ParsedGame = {
 
 export type PgnFailure = { error: 'empty' } | { error: 'illegal'; san: string; ply: number }
 
+class IllegalSan extends Error {
+  readonly san: string
+  readonly ply: number
+
+  constructor(san: string, ply: number) {
+    super(san)
+    this.san = san
+    this.ply = ply
+  }
+}
+
+/** Keeps the words of a comment and drops tags such as [%clk 0:05:00] or [%eval 0.3]. */
+function commentTexts(comments: string[] | undefined): string[] {
+  return (comments ?? []).map((comment) => parseComment(comment).text.trim()).filter(Boolean)
+}
+
+function readMoves(node: Node<PgnNodeData>, position: Chess, ply: number): ParsedMove[] {
+  return node.children.map((child) => {
+    const move = parseSan(position, child.data.san)
+    if (!move) throw new IllegalSan(child.data.san, ply)
+    const after = position.clone()
+    const from = 'from' in move ? makeSquare(move.from) : makeSquare(move.to)
+    // chessops encodes castling as king-takes-rook; the board marks the king's real destination.
+    const castle = child.data.san.startsWith('O-O')
+    const to = castle ? `${child.data.san.startsWith('O-O-O') ? 'c' : 'g'}${from[1]}` : makeSquare(move.to)
+    const san = makeSanAndPlay(after, move)
+    return {
+      fen: makeFen(after.toSetup()),
+      san,
+      from,
+      to,
+      before: commentTexts(child.data.startingComments),
+      comments: commentTexts(child.data.comments),
+      nags: child.data.nags ?? [],
+      children: readMoves(child, after, ply + 1),
+    }
+  })
+}
+
 /**
- * Reads the main line of the first game in a PGN. Variations and comments are skipped for now.
- * Unfinished games (result "*") are fine.
+ * Reads the first game in a PGN as a tree: main line, variations, comments and annotation glyphs.
+ * Unfinished games (result "*") are fine. `ply` in a failure counts half-moves from the start of the game.
  */
-export function parsePgnMainline(pgn: string): ParsedGame | PgnFailure {
+export function parsePgnTree(pgn: string): ParsedGame | PgnFailure {
   const game = parsePgn(pgn).at(0)
   if (!game) return { error: 'empty' }
   const setup = startingPosition(game.headers)
   if (setup.isErr) return { error: 'empty' }
-  const position = setup.value
-  const start = makeFen(position.toSetup())
-  const steps: GameStep[] = []
-  for (const node of game.moves.mainline()) {
-    const move = parseSan(position, node.san)
-    if (!move) return { error: 'illegal', san: node.san, ply: steps.length + 1 }
-    const from = 'from' in move ? makeSquare(move.from) : makeSquare(move.to)
-    // chessops encodes castling as king-takes-rook; the board marks the king's real destination.
-    const castle = node.san.startsWith('O-O')
-    const to = castle ? `${node.san.startsWith('O-O-O') ? 'c' : 'g'}${from[1]}` : makeSquare(move.to)
-    const san = makeSanAndPlay(position, move)
-    steps.push({ fen: makeFen(position.toSetup()), san, from, to })
+  const position = setup.value as Chess
+  let moves: ParsedMove[]
+  try {
+    moves = readMoves(game.moves, position, 1)
+  } catch (error) {
+    if (error instanceof IllegalSan) return { error: 'illegal', san: error.san, ply: error.ply }
+    throw error
   }
-  if (steps.length === 0) return { error: 'empty' }
+  if (moves.length === 0) return { error: 'empty' }
   const header = (name: string) => {
     const value = game.headers.get(name)
     return value && value !== '?' ? value : undefined
   }
-  return { start, steps, white: header('White'), black: header('Black'), result: header('Result') }
+  return {
+    start: makeFen(position.toSetup()),
+    moves,
+    comments: commentTexts(game.comments),
+    white: header('White'),
+    black: header('Black'),
+    result: header('Result'),
+  }
 }

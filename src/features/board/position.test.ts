@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { INITIAL_FEN, lineToSan, parsePgnMainline, playMove, viewPosition } from './position'
+import { INITIAL_FEN, lineToSan, parsePgnTree, playMove, viewPosition, type ParsedMove } from './position'
 
 describe('viewPosition', () => {
   it('describes the starting position', () => {
@@ -47,7 +47,7 @@ describe('lineToSan', () => {
   })
 })
 
-describe('parsePgnMainline', () => {
+describe('parsePgnTree', () => {
   const unfinished = `[Event "Example"]
 [Site "Chess.com"]
 [White "Alice"]
@@ -58,31 +58,47 @@ describe('parsePgnMainline', () => {
 1. e4 d5 2. exd5 Nf6 3. Nf3 Nxd5 4. d4 Bf5 5. Bd3 Bg4 6. h3 Bh5 7. c4 Nf6 8. Be3
 e6 9. Nbd2 Be7 10. O-O O-O *`
 
+  function mainline(moves: ParsedMove[]): ParsedMove[] {
+    const line: ParsedMove[] = []
+    for (let move = moves.at(0); move; move = move.children.at(0)) line.push(move)
+    return line
+  }
+
   it('reads headers and the main line of an unfinished game', () => {
-    const game = parsePgnMainline(unfinished)
+    const game = parsePgnTree(unfinished)
     if ('error' in game) throw new Error('expected a game')
     expect(game.white).toBe('Alice')
     expect(game.black).toBe('Bob')
     expect(game.result).toBe('*')
-    expect(game.steps).toHaveLength(20)
-    expect(game.steps.at(0)).toMatchObject({ san: 'e4', from: 'e2', to: 'e4' })
-    expect(game.steps.at(18)).toMatchObject({ san: 'O-O', from: 'e1', to: 'g1' })
-    expect(game.steps.at(-1)).toMatchObject({ san: 'O-O', from: 'e8', to: 'g8' })
+    const line = mainline(game.moves)
+    expect(line).toHaveLength(20)
+    expect(line.at(0)).toMatchObject({ san: 'e4', from: 'e2', to: 'e4' })
+    expect(line.at(18)).toMatchObject({ san: 'O-O', from: 'e1', to: 'g1' })
+    expect(line.at(-1)).toMatchObject({ san: 'O-O', from: 'e8', to: 'g8' })
   })
 
-  it('reads bare moves without headers and skips variations and comments', () => {
-    const game = parsePgnMainline('1. e4 {best by test} e5 (1... c5 2. Nf3) 2. Nf3')
+  it('reads variations, comments and annotation glyphs', () => {
+    const game = parsePgnTree('{A classic} 1. e4! {best by test [%clk 0:05:00]} e5 (1... c5 {Sicilian} 2. Nf3 (2. c3)) 2. Nf3 {[%eval 0.3]}')
     if ('error' in game) throw new Error('expected a game')
-    expect(game.steps.map((step) => step.san)).toEqual(['e4', 'e5', 'Nf3'])
+    expect(game.comments).toEqual(['A classic'])
     expect(game.white).toBeUndefined()
+    const e4 = game.moves[0]
+    expect(e4).toMatchObject({ san: 'e4', nags: [1], comments: ['best by test'] })
+    expect(e4.children.map((move) => move.san)).toEqual(['e5', 'c5'])
+    const c5 = e4.children[1]
+    expect(c5.comments).toEqual(['Sicilian'])
+    expect(c5.children.map((move) => move.san)).toEqual(['Nf3', 'c3'])
+    expect(mainline(game.moves).map((move) => move.san)).toEqual(['e4', 'e5', 'Nf3'])
+    expect(mainline(game.moves).at(-1)?.comments).toEqual([])
   })
 
-  it('reports the first illegal move', () => {
-    expect(parsePgnMainline('1. e4 e5 2. Ke3')).toEqual({ error: 'illegal', san: 'Ke3', ply: 3 })
+  it('reports the first illegal move, also inside a variation', () => {
+    expect(parsePgnTree('1. e4 e5 2. Ke3')).toEqual({ error: 'illegal', san: 'Ke3', ply: 3 })
+    expect(parsePgnTree('1. e4 e5 (1... Ke7) 2. Nf3')).toEqual({ error: 'illegal', san: 'Ke7', ply: 2 })
   })
 
   it('rejects text without moves', () => {
-    expect(parsePgnMainline('hello there')).toEqual({ error: 'empty' })
-    expect(parsePgnMainline('')).toEqual({ error: 'empty' })
+    expect(parsePgnTree('hello there')).toEqual({ error: 'empty' })
+    expect(parsePgnTree('')).toEqual({ error: 'empty' })
   })
 })
