@@ -5,7 +5,10 @@ import { createRoot } from 'react-dom/client'
 import { AuthProvider } from '@/features/auth/auth-context'
 import './i18n'
 import './index.css'
+import { startTheme } from './lib/theme'
 import { routeTree } from './routeTree.gen'
+
+startTheme()
 
 const queryClient = new QueryClient()
 const router = createRouter({ routeTree, defaultPreload: 'intent' })

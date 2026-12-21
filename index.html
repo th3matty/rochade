@@ -8,6 +8,14 @@
     <meta name="theme-color" content="#171717" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Rochade</title>
+    <script>
+      // Sets the dark colours before the first paint, so a dark page never flashes white.
+      // Same key and same decision as src/lib/theme.ts: change both together.
+      try {
+        var theme = localStorage.getItem('rochade.theme')
+        if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark')
+      } catch (error) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

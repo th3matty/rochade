@@ -405,6 +405,11 @@ export const en = {
   },
   settings: {
     title: 'Settings',
+    theme: {
+      title: 'Appearance',
+      intro: 'Light or dark colours. "System" follows this device. The choice is kept in this browser.',
+      option: { system: 'System', light: 'Light', dark: 'Dark' },
+    },
     names: {
       title: 'Your player names',
       intro: 'The names you play under, separated by commas. Imported games use them to tell which side was yours; they are kept in this browser.',

@@ -407,6 +407,11 @@ export const de: Translation = {
   },
   settings: {
     title: 'Einstellungen',
+    theme: {
+      title: 'Darstellung',
+      intro: 'Helle oder dunkle Farben. „System“ folgt diesem Gerät. Die Wahl wird in diesem Browser gespeichert.',
+      option: { system: 'System', light: 'Hell', dark: 'Dunkel' },
+    },
     names: {
       title: 'Deine Spielernamen',
       intro: 'Die Namen, unter denen du spielst, durch Kommas getrennt. Importierte Partien erkennen daran, welche Seite du hattest; sie bleiben in diesem Browser.',

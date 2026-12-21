@@ -14,6 +14,7 @@ import {
 import { needsIsolation, resolveBuild, type EngineChoice } from '@/features/engine/uci'
 import { Input } from '@/components/ui/input'
 import { readPlayerNames, storePlayerNames } from '@/features/games/my-color'
+import { setTheme, THEMES, useTheme } from '@/lib/theme'
 
 export const Route = createFileRoute('/_app/settings')({ component: Settings })
 
@@ -23,6 +24,7 @@ function Settings() {
   const { t } = useTranslation()
   const [choice, setChoice] = useState<EngineChoice>(readEngineChoice)
   const [names, setNames] = useState(readPlayerNames)
+  const theme = useTheme()
   const [fullAvailable, setFullAvailable] = useState(fullBuildKnownAvailable)
   const isolated = window.crossOriginIsolated
   const cores = navigator.hardwareConcurrency || 1
@@ -84,6 +86,19 @@ function Settings() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
       <h1 className="text-xl font-semibold">{t('settings.title')}</h1>
+      <section className="flex flex-col gap-2 rounded-lg border p-4">
+        <div>
+          <h2 className="text-sm font-medium" id="theme-title">{t('settings.theme.title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('settings.theme.intro')}</p>
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="theme-title">
+          {THEMES.map((option) => (
+            <Button key={option} type="button" role="radio" aria-checked={theme === option} size="sm" variant={theme === option ? 'default' : 'outline'} onClick={() => setTheme(option)}>
+              {t(`settings.theme.option.${option}`)}
+            </Button>
+          ))}
+        </div>
+      </section>
       <section className="flex flex-col gap-2 rounded-lg border p-4">
         <div>
           <h2 className="text-sm font-medium">{t('settings.names.title')}</h2>
