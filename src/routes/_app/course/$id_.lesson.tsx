@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { addMove, emptyTree, ROOT, stepFrom, treeFromGame, type GameTree } from '@/features/analysis/game-tree'
 import { MoveList } from '@/features/analysis/move-list'
+import { StepButtons } from '@/features/analysis/step-buttons'
 import { useTreeKeys } from '@/features/analysis/use-tree-keys'
 import { Board } from '@/features/board/board'
 import { viewPosition, type PromotionPiece } from '@/features/board/position'
@@ -157,6 +158,11 @@ function DiagramStep({ chapterId, owned, diagram, heading, shown, onShow }: Diag
           lastMove={lastMove}
           onMove={onMove}
         />
+        {open && line.hasLine ? (
+          <div className="mt-2 flex justify-center gap-1">
+            <StepButtons tree={game.tree} cursor={game.cursor} onStep={(to) => setGame((current) => ({ ...current, cursor: stepFrom(current.tree, current.cursor, to) }))} />
+          </div>
+        ) : null}
       </div>
 
       <aside className="flex w-full min-w-0 flex-1 flex-col lg:min-w-64 gap-3" data-testid="lesson-diagram">

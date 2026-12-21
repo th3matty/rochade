@@ -8,6 +8,7 @@ import type { GraphPoint } from '@/features/analysis/eval-graph'
 import { moveNumber, ROOT } from '@/features/analysis/game-tree'
 import { MoveList } from '@/features/analysis/move-list'
 import { MARK_GLYPH, markMoves, summarize, type Mark } from '@/features/analysis/review'
+import { StepButtons } from '@/features/analysis/step-buttons'
 import { useGame } from '@/features/analysis/use-game'
 import { useReview } from '@/features/analysis/use-review'
 import { useTreeKeys } from '@/features/analysis/use-tree-keys'
@@ -107,7 +108,7 @@ function Analysis() {
     }
   }
 
-  const { cursor, goTo, step, atStart, atEnd } = game
+  const { cursor, goTo, step } = game
   useTreeKeys(step)
 
   const hasMoves = tree.nodes.length > 1
@@ -267,10 +268,7 @@ function Analysis() {
             </div>
           ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-1">
-            <Button variant="outline" size="sm" aria-label={t('analysis.first')} disabled={atStart} onClick={() => step('first')}>«</Button>
-            <Button variant="outline" size="sm" aria-label={t('analysis.previous')} disabled={atStart} onClick={() => step('previous')}>‹</Button>
-            <Button variant="outline" size="sm" aria-label={t('analysis.next')} disabled={atEnd} onClick={() => step('next')}>›</Button>
-            <Button variant="outline" size="sm" aria-label={t('analysis.last')} disabled={atEnd} onClick={() => step('last')}>»</Button>
+            <StepButtons tree={tree} cursor={cursor} onStep={step} />
             {libraryGame ? (
               <Button variant="outline" size="sm" className="ml-auto" disabled={deleteGame.isPending} onClick={onDeleteGame}>
                 {t('analysis.deleteGame')}

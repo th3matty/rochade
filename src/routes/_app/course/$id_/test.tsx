@@ -2,8 +2,9 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
-import { addMove, emptyTree, ROOT, stepFrom, treeFromGame, type GameTree } from '@/features/analysis/game-tree'
+import { addMove, emptyTree, ROOT, stepFrom, treeFromGame, type GameTree, type TreeStep } from '@/features/analysis/game-tree'
 import { MoveList } from '@/features/analysis/move-list'
+import { StepButtons } from '@/features/analysis/step-buttons'
 import { useTreeKeys } from '@/features/analysis/use-tree-keys'
 import { Board } from '@/features/board/board'
 import { parsePgnTree, viewPosition, type PromotionPiece } from '@/features/board/position'
@@ -225,6 +226,9 @@ function Solve({ chapterId, owned, exercise, onSaved }: SolveProps) {
           lastMove={lastMove}
           onMove={(from: string, to: string, promotion?: PromotionPiece) => setGame((current) => addMove(current.tree, current.cursor, from, to, promotion) ?? current)}
         />
+        <div className="mt-2 flex justify-center gap-1">
+          <StepButtons tree={game.tree} cursor={game.cursor} onStep={(to) => setGame((current) => ({ ...current, cursor: stepFrom(current.tree, current.cursor, to) }))} />
+        </div>
       </div>
       <aside className="flex w-full min-w-0 flex-1 flex-col lg:min-w-64 gap-3" data-testid="test-solve">
         <Heading exercise={exercise} />
@@ -305,7 +309,8 @@ function Compare({ exercise, answer, children }: { exercise: TestExercise; answe
   const tree = shown.side === 'answer' ? answer : solution
   const node = tree.nodes[shown.cursor] ?? tree.nodes[ROOT]
 
-  useTreeKeys((to) => setShown((current) => ({ ...current, cursor: stepFrom(current.side === 'answer' ? answer : solution, current.cursor, to) })))
+  const step = (to: TreeStep) => setShown((current) => ({ ...current, cursor: stepFrom(current.side === 'answer' ? answer : solution, current.cursor, to) }))
+  useTreeKeys(step)
 
   const view = useMemo(() => viewPosition(node.fen), [node.fen])
   const start = useMemo(() => viewPosition(exercise.fen), [exercise.fen])
@@ -316,6 +321,9 @@ function Compare({ exercise, answer, children }: { exercise: TestExercise; answe
     <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
       <div className="w-full max-w-[560px] self-center lg:self-start">
         <Board fen={view.fen} orientation={start.turn} turn={view.turn} inCheck={view.inCheck} dests={new Map()} lastMove={lastMove} onMove={() => {}} />
+        <div className="mt-2 flex justify-center gap-1">
+          <StepButtons tree={tree} cursor={node.id} onStep={step} />
+        </div>
       </div>
       <aside className="flex w-full min-w-0 flex-1 flex-col lg:min-w-64 gap-3" data-testid="test-compare">
         <Heading exercise={exercise} />
