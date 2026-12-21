@@ -85,3 +85,30 @@ test('the board fits the narrow window', async ({ page, db }) => {
   await expect(page.locator('cg-board')).toBeVisible()
   expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
 })
+
+test('an account without cards learns where cards come from', async ({ page }) => {
+  await page.goto('/train')
+  const empty = page.getByTestId('train-empty')
+  await expect(empty).toContainText('You have no training cards yet.')
+  await expect(empty.getByRole('listitem')).toHaveCount(3)
+  await expect(empty.getByRole('link', { name: 'To the repertoires' })).toBeVisible()
+  await expect(empty.getByRole('link', { name: 'To the games' })).toBeVisible()
+  expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
+  await empty.getByRole('link', { name: 'To the book' }).click()
+  await expect(page).toHaveURL(/\/course$/)
+})
+
+test('with cards but none due, the page says when the next one is', async ({ page, db }) => {
+  const [soon] = db.seed('cards', [card('repertoire', new Date(Date.now() + 3 * 24 * HOUR)), card('exercise', new Date(Date.now() + 5 * 24 * HOUR))])
+  await page.goto('/train')
+  const when = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(soon.due as string))
+  // The browser runs in this machine's time zone, so both write the time the same way.
+  await expect(page.getByTestId('train-ahead')).toHaveText(`Nothing is due right now. The next card is due on ${when}.`)
+  await expect(page.getByTestId('train-empty')).toHaveCount(0)
+})
+
+test('with cards that are all far ahead, the page says so', async ({ page, db }) => {
+  db.seed('cards', [card('repertoire', new Date(Date.now() + 40 * 24 * HOUR))])
+  await page.goto('/train')
+  await expect(page.getByTestId('train-ahead')).toHaveText('Nothing is due right now. No card is due in the next two weeks.')
+})

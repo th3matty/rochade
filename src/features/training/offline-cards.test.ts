@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueByKind, dueCards, withPending, type OutboxEntry } from './offline-cards'
+import { dueByKind, dueCards, nextDue, withPending, type OutboxEntry } from './offline-cards'
 import type { CardState } from './scheduler'
 
 const now = new Date('2026-12-20T12:00:00Z')
@@ -44,5 +44,17 @@ describe('dueByKind', () => {
   it('counts due cards by kind and leaves out what is not due', () => {
     const cards = [card('a', '2026-12-01T00:00:00Z', 'repertoire'), card('b', '2026-12-01T00:00:00Z', 'exercise'), card('c', '2026-12-01T00:00:00Z', 'exercise'), card('d', '2026-12-30T00:00:00Z', 'game')]
     expect(dueByKind(cards, now)).toEqual({ repertoire: 1, exercise: 2, game: 0 })
+  })
+})
+
+describe('nextDue', () => {
+  it('is the earliest time among the cards that are not due yet', () => {
+    const cards = [{ due: '2026-12-01T00:00:00Z' }, { due: '2027-01-05T08:00:00Z' }, { due: '2026-12-30T09:30:00Z' }]
+    expect(nextDue(cards, new Date('2026-12-20T00:00:00Z'))).toBe('2026-12-30T09:30:00Z')
+  })
+
+  it('is null when every card is due or there is none', () => {
+    expect(nextDue([{ due: '2026-12-01T00:00:00Z' }], new Date('2026-12-20T00:00:00Z'))).toBeNull()
+    expect(nextDue([], new Date('2026-12-20T00:00:00Z'))).toBeNull()
   })
 })

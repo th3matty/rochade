@@ -18,8 +18,32 @@ const WRONG = { repertoire: 'train.wrong', exercise: 'train.wrongSolution', game
 type Item = { card: Card; /** Already rated in this session; it only has to be answered correctly once more. */ retry: boolean }
 type Phase = 'lead' | 'ask' | 'solved'
 
-function Train() {
+/** For an account without cards: where cards come from, with the way to each place. */
+function NoCards() {
   const { t } = useTranslation()
+  const sources = [
+    { key: 'repertoire', to: '/repertoire' },
+    { key: 'book', to: '/course' },
+    { key: 'games', to: '/games' },
+  ] as const
+  return (
+    <section className="flex max-w-prose flex-col gap-2 text-sm" data-testid="train-empty">
+      <p>{t('train.noCards')}</p>
+      <ul className="flex flex-col gap-2">
+        {sources.map(({ key, to }) => (
+          <li key={key} className="rounded-lg border p-3">
+            <p className="font-medium">{t(`train.source.${key}.title`)}</p>
+            <p className="text-muted-foreground">{t(`train.source.${key}.how`)}</p>
+            <Link to={to} className="font-medium hover:underline">{t(`train.source.${key}.link`)} ›</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function Train() {
+  const { t, i18n } = useTranslation()
   const due = useDueCards()
   const reviewCard = useReviewCard()
   /** The session's cards; the first one is on the board. Null until the due cards have arrived. */
@@ -97,11 +121,20 @@ function Train() {
             <p className="text-sm">{t('train.done', { count: reviewed })}</p>
             <p className="text-sm text-muted-foreground">{t('train.result', stats)}</p>
           </>
+        ) : due.data.hasCards === false ? (
+          <NoCards />
         ) : (
-          <p className="text-sm">{t('train.nothingDue')}</p>
+          <p className="text-sm" data-testid="train-ahead">
+            {t('train.nothingDue')}{' '}
+            {due.data.next
+              ? t('train.nextDue', { when: new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(due.data.next)) })
+              : due.data.hasCards
+                ? t('train.nothingSoon')
+                : null}
+          </p>
         )}
         {waiting > 0 ? <p className="text-sm text-muted-foreground" data-testid="train-waiting">{t('train.waiting', { count: waiting })}</p> : null}
-        <Link to="/repertoire" className="text-sm font-medium hover:underline">{t('train.toRepertoire')} ›</Link>
+        {due.data.hasCards === false ? null : <Link to="/repertoire" className="text-sm font-medium hover:underline">{t('train.toRepertoire')} ›</Link>}
       </div>
     )
   }

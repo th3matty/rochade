@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useSyncExternalStore } from 'react'
 import { requireSupabase } from '@/lib/supabase'
-import { dueByKind, dueCards, readOutbox, readStoredCards, storeCards, storedUserId, subscribeOutbox, withPending, writeOutbox, type OutboxEntry, type StoredCard } from './offline-cards'
+import { dueByKind, dueCards, nextDue, readOutbox, readStoredCards, storeCards, storedUserId, subscribeOutbox, withPending, writeOutbox, type OutboxEntry, type StoredCard } from './offline-cards'
 import { newCardState, review, type CardState, type Rating } from './scheduler'
 
 /** The cards and review_logs tables. */
@@ -148,15 +148,31 @@ async function loadCards(): Promise<{ cards: StoredCard[]; offline: boolean }> {
   return { cards: withPending(stored, readOutbox(userId)), offline: true }
 }
 
-export type DueCards = { cards: Card[]; /** True when the cards come from the copy in this browser. */ offline: boolean }
+export type DueCards = {
+  cards: Card[]
+  /** True when the cards come from the copy in this browser. */
+  offline: boolean
+  /** When the next card becomes due, if one does within the days the browser keeps a copy of. */
+  next: string | null
+  /** Whether the account has any card at all; null when that cannot be told without a connection. */
+  hasCards: boolean | null
+}
 
-/** The cards that are due now, oldest first. */
+/** Whether the account has a card that the loaded ones do not show: one due further ahead. */
+async function hasAnyCard(): Promise<boolean | null> {
+  const { count, error } = await requireSupabase().from('cards').select('id', { count: 'exact', head: true })
+  return error || count === null ? null : count > 0
+}
+
+/** The cards that are due now, oldest first, and what lies ahead when none is. */
 export function useDueCards() {
   return useQuery({
     queryKey: ['cards', 'due'],
     queryFn: async (): Promise<DueCards> => {
       const { cards, offline } = await loadCards()
-      return { cards: dueCards(cards, new Date(), SESSION_SIZE) as Card[], offline }
+      const now = new Date()
+      const hasCards = cards.length > 0 ? true : offline ? null : await hasAnyCard()
+      return { cards: dueCards(cards, now, SESSION_SIZE) as Card[], offline, next: nextDue(cards, now), hasCards }
     },
     // Runs without a connection too: the copy in the browser answers then.
     networkMode: 'always',

@@ -31,6 +31,17 @@ export function withPending<Card extends CardState & { id: string }>(cards: Card
   return cards.map((card) => (latest.has(card.id) ? { ...card, ...latest.get(card.id)! } : card))
 }
 
+/** When the next card that is not yet due becomes due, as an ISO time; null when none of the cards lies ahead. */
+export function nextDue(cards: { due: string }[], now: Date): string | null {
+  const time = now.getTime()
+  let next: string | null = null
+  for (const card of cards) {
+    const due = new Date(card.due).getTime()
+    if (due > time && (next === null || due < new Date(next).getTime())) next = card.due
+  }
+  return next
+}
+
 /** How many of the cards are due at `now`, by what they were made from. */
 export function dueByKind(cards: { due: string; kind: string }[], now: Date): Record<'repertoire' | 'exercise' | 'game', number> {
   const counts = { repertoire: 0, exercise: 0, game: 0 }
