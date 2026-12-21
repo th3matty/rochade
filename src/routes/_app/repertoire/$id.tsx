@@ -45,21 +45,35 @@ function RepertoireEditor() {
   const [cursorRow, setCursorRow] = useState<string | null | undefined>(undefined)
   const { at } = Route.useSearch()
   const asked = useMemo(() => (at ? tree.nodes.find((item) => epdOf(item.fen) === at)?.id : undefined), [at, tree])
-  const cursor = cursorRow === undefined ? (asked ?? ROOT) : (cursorRow && nodeOf.get(cursorRow)) || ROOT
+  // A move just played is shown as soon as the tree has it. Should saving it fail, it leaves the
+  // tree again and the board is back on the move before.
+  const [played, setPlayed] = useState<string | null>(null)
+  const shownRow = played && nodeOf.has(played) ? played : cursorRow
+  const cursor = shownRow === undefined ? (asked ?? ROOT) : (shownRow && nodeOf.get(shownRow)) || ROOT
   const node = tree.nodes[cursor]
   const view = useMemo(() => viewPosition(node.fen) as PositionView, [node.fen])
   const lastMove = useMemo<[string, string] | undefined>(
     () => (node.from && node.to ? [node.from, node.to] : undefined),
     [node.from, node.to],
   )
-  const goTo = (nodeId: number) => setCursorRow(rowIds[nodeId] ?? null)
+  const moveCursor = (rowId: string | null) => {
+    setPlayed(null)
+    setCursorRow(rowId)
+  }
+  const goTo = (nodeId: number) => moveCursor(rowIds[nodeId] ?? null)
   useTreeKeys((to) => goTo(stepFrom(tree, cursor, to)))
 
   function onMove(from: string, to: string, promotion?: PromotionPiece) {
     const plan = planMove(tree, cursor, from, to, promotion)
     if (!plan) return
     if ('existing' in plan) return goTo(plan.existing)
-    addMove.mutate({ ...plan.insert, parent_id: rowIds[cursor] ?? null }, { onSuccess: (row) => setCursorRow(row.id) })
+    // The move is on the board at once and saved behind the scenes. Waiting for the server
+    // first would put the piece back on its square and move it again a moment later.
+    const rowId = crypto.randomUUID()
+    const parent = rowIds[cursor] ?? null
+    setCursorRow(parent)
+    setPlayed(rowId)
+    addMove.add({ ...plan.insert, id: rowId, parent_id: parent })
   }
 
   function onDelete() {
@@ -72,7 +86,7 @@ function RepertoireEditor() {
     const question = following === 0 ? t('repertoire.confirmDeleteMove', { move }) : t('repertoire.confirmDeleteLine', { move, count: following })
     if (!window.confirm(question)) return
     const parent = node.parent ?? ROOT
-    deleteMove.mutate(rowId, { onSuccess: () => setCursorRow(rowIds[parent] ?? null) })
+    deleteMove.mutate(rowId, { onSuccess: () => moveCursor(rowIds[parent] ?? null) })
   }
 
   if (repertoires.isPending || moves.isPending) return <p className="text-sm text-muted-foreground">{t('repertoire.loading')}</p>
@@ -95,8 +109,7 @@ function RepertoireEditor() {
           orientation={repertoire.color}
           turn={view.turn}
           inCheck={view.inCheck}
-          // No moves while one is being saved, so two moves cannot land on the same position at once.
-          dests={addMove.isPending ? new Map() : view.dests}
+          dests={view.dests}
           lastMove={lastMove}
           shapes={row?.shapes}
           onShapesChange={row ? (shapes) => updateMove.mutate({ id: row.id, patch: { shapes } }) : undefined}

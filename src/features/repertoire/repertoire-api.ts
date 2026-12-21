@@ -81,38 +81,74 @@ export function useDeleteRepertoire() {
   })
 }
 
+/**
+ * Writes to the moves of a repertoire run one after the other. A move is shown before it is
+ * saved, so the next write may already build on it: a move played from it, a comment, a deletion.
+ * In order, each finds what it builds on stored.
+ */
+let writes: Promise<unknown> = Promise.resolve()
+
+function inOrder<Result>(write: () => Promise<Result>): Promise<Result> {
+  const run = writes.then(write)
+  writes = run.catch(() => {})
+  return run
+}
+
+/** A new move with the id the page gave it, so the page can show and build on it before it is saved. */
+export type AddedMove = NewMove & { id: string; parent_id: string | null }
+
+/**
+ * Adds a move. `add` shows it at once and saves it behind the scenes; if saving fails, the move
+ * and whatever was played from it meanwhile disappear again and `isError` is set.
+ */
 export function useAddRepertoireMove(repertoireId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (move: NewMove & { parent_id: string | null }) => {
-      const { data, error } = await requireSupabase()
-        .from('repertoire_moves')
-        .insert({ repertoire_id: repertoireId, ...move })
-        .select(MOVE_COLUMNS)
-        .single()
-      if (error) throw error
-      return data as MoveRow
-    },
-    onSuccess: (row) => queryClient.setQueryData<MoveRow[]>(['repertoires', repertoireId, 'moves'], (rows) => [...(rows ?? []), row]),
+  const key = ['repertoires', repertoireId, 'moves']
+  const mutation = useMutation({
+    mutationFn: (move: AddedMove) =>
+      inOrder(async () => {
+        const { data, error } = await requireSupabase()
+          .from('repertoire_moves')
+          .insert({ repertoire_id: repertoireId, ...move })
+          .select(MOVE_COLUMNS)
+          .single()
+        if (error) throw error
+        return data as MoveRow
+      }),
+    // The stored row takes the place of the one shown so far.
+    onSuccess: (row) =>
+      queryClient.setQueryData<MoveRow[]>(key, (rows) => (rows?.some((other) => other.id === row.id) ? rows.map((other) => (other.id === row.id ? row : other)) : [...(rows ?? []), row])),
+    onError: (_error, move) => queryClient.setQueryData<MoveRow[]>(key, (rows) => rows && withoutLine(rows, move.id)),
   })
+  const { mutate } = mutation
+  return {
+    isError: mutation.isError,
+    add: (move: AddedMove) => {
+      // A reload of the moves under way would not know the new one yet.
+      void queryClient.cancelQueries({ queryKey: key })
+      queryClient.setQueryData<MoveRow[]>(key, (rows) => [...(rows ?? []), { ...move, comment: null, nags: [], shapes: [], created_at: new Date().toISOString() }])
+      mutate(move)
+    },
+  }
+}
+
+/** The rows without one move and every move that follows it. Rows are ordered by creation, so a parent always comes before its children. */
+function withoutLine(rows: MoveRow[], id: string): MoveRow[] {
+  const gone = new Set([id])
+  for (const row of rows) if (row.parent_id && gone.has(row.parent_id)) gone.add(row.id)
+  return rows.filter((row) => !gone.has(row.id))
 }
 
 /** Deletes a move; the database removes every move that follows it. */
 export function useDeleteRepertoireMove(repertoireId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await requireSupabase().from('repertoire_moves').delete().eq('id', id)
-      if (error) throw error
-    },
-    onSuccess: (_data, id) =>
-      queryClient.setQueryData<MoveRow[]>(['repertoires', repertoireId, 'moves'], (rows) => {
-        if (!rows) return rows
-        const gone = new Set([id])
-        // Rows are ordered by creation, so a parent always comes before its children.
-        for (const row of rows) if (row.parent_id && gone.has(row.parent_id)) gone.add(row.id)
-        return rows.filter((row) => !gone.has(row.id))
+    mutationFn: (id: string) =>
+      inOrder(async () => {
+        const { error } = await requireSupabase().from('repertoire_moves').delete().eq('id', id)
+        if (error) throw error
       }),
+    onSuccess: (_data, id) => queryClient.setQueryData<MoveRow[]>(['repertoires', repertoireId, 'moves'], (rows) => rows && withoutLine(rows, id)),
   })
 }
 
@@ -123,10 +159,11 @@ export function useUpdateRepertoireMove(repertoireId: string) {
   const queryClient = useQueryClient()
   const key = ['repertoires', repertoireId, 'moves']
   return useMutation({
-    mutationFn: async ({ id, patch }: { id: string; patch: MovePatch }) => {
-      const { error } = await requireSupabase().from('repertoire_moves').update(patch).eq('id', id)
-      if (error) throw error
-    },
+    mutationFn: ({ id, patch }: { id: string; patch: MovePatch }) =>
+      inOrder(async () => {
+        const { error } = await requireSupabase().from('repertoire_moves').update(patch).eq('id', id)
+        if (error) throw error
+      }),
     onMutate: ({ id, patch }) => {
       const before = queryClient.getQueryData<MoveRow[]>(key)
       queryClient.setQueryData<MoveRow[]>(key, (rows) => rows?.map((row) => (row.id === id ? { ...row, ...patch } : row)))
@@ -160,12 +197,13 @@ export function useReorderRepertoireMoves(repertoireId: string) {
   const queryClient = useQueryClient()
   const key = ['repertoires', repertoireId, 'moves']
   return useMutation({
-    mutationFn: async (changes: { id: string; sort: number }[]) => {
-      for (const { id, sort } of changes) {
-        const { error } = await requireSupabase().from('repertoire_moves').update({ sort }).eq('id', id)
-        if (error) throw error
-      }
-    },
+    mutationFn: (changes: { id: string; sort: number }[]) =>
+      inOrder(async () => {
+        for (const { id, sort } of changes) {
+          const { error } = await requireSupabase().from('repertoire_moves').update({ sort }).eq('id', id)
+          if (error) throw error
+        }
+      }),
     onMutate: (changes) => {
       const before = queryClient.getQueryData<MoveRow[]>(key)
       const sorts = new Map(changes.map((change) => [change.id, change.sort]))

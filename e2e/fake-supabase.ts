@@ -68,6 +68,11 @@ const DEPENDENTS: Record<string, [table: string, column: string][]> = {
   exercises: [['attempts', 'exercise_id']],
 }
 
+/** What the database fills in when a new row leaves a column out, where the app relies on it. */
+const DEFAULTS: Record<string, Row> = {
+  repertoire_moves: { comment: null, nags: [], shapes: [], sort: 0 },
+}
+
 class Unsupported extends Error {}
 
 export class FakeSupabase {
@@ -77,6 +82,10 @@ export class FakeSupabase {
   readonly unhandled: string[] = []
   /** While true, every request fails as it does without a connection. */
   offline = false
+  /** How long the server takes to answer a write, in milliseconds. */
+  delay = 0
+  /** While true, every write is refused with a server error. */
+  failWrites = false
 
   /** The rows of a table as they stand; a test reads them to see what the app wrote. */
   rows(table: string): Row[] {
@@ -90,7 +99,7 @@ export class FakeSupabase {
 
   /** Adds rows; `id`, `user_id` and `created_at` are filled in where a row leaves them out. */
   seed(table: string, rows: Row[]): Row[] {
-    const added = rows.map((row) => this.complete(row))
+    const added = rows.map((row) => this.complete(table, row))
     this.rows(table).push(...added)
     return added
   }
@@ -110,8 +119,8 @@ export class FakeSupabase {
     }
   }
 
-  private complete(row: Row): Row {
-    return { id: randomUUID(), user_id: USER.id, created_at: new Date().toISOString(), ...row }
+  private complete(table: string, row: Row): Row {
+    return { id: randomUUID(), user_id: USER.id, created_at: new Date().toISOString(), ...structuredClone(DEFAULTS[table] ?? {}), ...row }
   }
 
   private async answer(route: Route): Promise<void> {
@@ -119,6 +128,10 @@ export class FakeSupabase {
     const url = new URL(request.url())
     if (this.offline) return route.abort('internetdisconnected')
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+    if (!['GET', 'HEAD'].includes(request.method()) && url.pathname.startsWith('/rest/v1/')) {
+      if (this.delay > 0) await new Promise((resolve) => setTimeout(resolve, this.delay))
+      if (this.failWrites) return json(route, 500, { code: 'E2E', message: 'The stand-in was told to refuse writes', details: null, hint: null })
+    }
     try {
       if (url.pathname.startsWith('/rest/v1/')) return await this.rest(route, request, url)
       if (url.pathname === '/auth/v1/token') return await json(route, 200, session())
@@ -173,7 +186,7 @@ export class FakeSupabase {
       const ignore = prefer.includes('resolution=ignore-duplicates')
       const result: Row[] = []
       for (const row of incoming) {
-        const next = this.complete(row)
+        const next = this.complete(table, row)
         const present = merge || ignore ? all.find((old) => keys.every((key) => same(old[key], next[key]))) : undefined
         if (!present) {
           all.push(next)
