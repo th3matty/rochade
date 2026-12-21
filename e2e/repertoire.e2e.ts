@@ -67,3 +67,29 @@ test('a move that cannot be saved leaves the board again and says so', async ({ 
   await move(page, 'd2', 'd4')
   await expect.poll(() => db.rows('repertoire_moves').map((row) => row.san)).toEqual(['d4'])
 })
+
+test('lines come into a repertoire from a file and go out through the clipboard', async ({ page, db, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const [repertoire] = db.seed('repertoires', [{ color: 'white', name: 'Italian' }])
+  await page.goto(`/repertoire/${repertoire.id}`)
+  await expect(page.getByTestId('repertoire-name')).toHaveText('Italian')
+  await expect(page.getByRole('button', { name: 'Copy PGN' })).toBeDisabled()
+
+  // Two files whose lines share their first moves become one tree.
+  const file = (name: string, pgn: string) => ({ name, mimeType: 'application/x-chess-pgn', buffer: Buffer.from(pgn) })
+  await page.getByTestId('repertoire-pgn-files').setInputFiles([file('a.pgn', '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *'), file('b.pgn', '1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. d3 *')])
+  await expect(page.getByTestId('pgn-outcome')).toHaveText('8 moves added.')
+  expect(db.rows('repertoire_moves')).toHaveLength(8)
+
+  await page.getByRole('button', { name: 'Copy PGN' }).click()
+  await expect(page.getByTestId('pgn-copied')).toContainText('The PGN is on the clipboard.')
+  const copied = (await page.evaluate('navigator.clipboard.readText()')) as string
+  expect(copied).toContain('[Event "Italian"]')
+  expect(copied).toContain('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 ( 3... Nf6 4. d3 ) *')
+
+  // What was copied can be pasted into another repertoire, or again here, where it adds nothing.
+  await page.getByRole('textbox', { name: 'PGN to import' }).fill(copied)
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(page.getByTestId('pgn-outcome')).toHaveText('Nothing new: all these moves are already in the repertoire.')
+  expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
+})
