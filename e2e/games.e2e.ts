@@ -126,3 +126,25 @@ test('a position that is not from the library has no delete button', async ({ pa
   await expect(page.getByRole('button', { name: 'Flip board' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete game' })).toHaveCount(0)
 })
+
+test('your side is worked out from your names once, and "Neither" chosen by hand stays', async ({ page, db }) => {
+  // The names as typed on the Settings page.
+  await page.addInitScript(`localStorage.setItem('rochade.names', 'Anna Example')`)
+  const [game] = db.seed('games', [
+    { pgn: '[White "Anna Example"]\n[Black "Ben Sample"]\n\n1. e4 e5 *', white: 'Anna Example', black: 'Ben Sample', result: '*', played_at: null, eco: null, headers: {}, my_color: null },
+  ])
+  const side = (name: string) => page.getByRole('radiogroup', { name: 'You played:' }).getByRole('radio', { name })
+
+  await page.goto(`/analysis?game=${game.id}`)
+  await expect(side('White')).toBeChecked()
+  expect(game.my_color).toBe('white')
+
+  await side('Neither').click()
+  await expect(side('Neither')).toBeChecked()
+  await expect.poll(() => game.my_color).toBe('neither')
+
+  await page.reload()
+  await expect(side('Neither')).toBeChecked()
+  await expect(side('White')).not.toBeChecked()
+  expect(game.my_color).toBe('neither')
+})

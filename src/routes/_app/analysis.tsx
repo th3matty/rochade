@@ -115,13 +115,14 @@ function Analysis() {
 
   // Which side of a library game was yours; from that, where the game leaves your repertoire.
   const libraryGame = storedGame && storedGame.id === game.sourceId ? storedGame : null
-  const myColor = libraryGame?.my_color ?? null
+  const mySide = libraryGame?.my_color ?? null
+  const myColor = mySide === 'neither' ? null : mySide
   const setMyColor = useSetMyColor()
   const { mutate: saveMyColor } = setMyColor
   const guessed = useRef(new Set<string>())
   useEffect(() => {
     // A game stored without your side gets it once, when one of your names is among the players.
-    // Only when the game is first opened: a side taken away by hand afterwards stays away.
+    // A side chosen by hand, "neither" included, is never guessed over.
     if (!libraryGame || guessed.current.has(libraryGame.id)) return
     guessed.current.add(libraryGame.id)
     if (libraryGame.my_color !== null) return
@@ -229,17 +230,17 @@ function Analysis() {
             <div className="mt-3 flex flex-col items-start gap-2 border-t pt-3 text-sm" data-testid="repertoire-check">
               <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t('analysis.repertoire.youPlayed')}>
                 <span className="mr-1 text-muted-foreground">{t('analysis.repertoire.youPlayed')}</span>
-                {(['white', 'black', null] as const).map((side) => (
+                {(['white', 'black', 'neither'] as const).map((side) => (
                   <Button
-                    key={side ?? 'neither'}
+                    key={side}
                     type="button"
                     role="radio"
-                    aria-checked={myColor === side}
+                    aria-checked={mySide === side}
                     size="sm"
-                    variant={myColor === side ? 'default' : 'outline'}
+                    variant={mySide === side ? 'default' : 'outline'}
                     onClick={() => setMyColor.mutate({ id: libraryGame.id, color: side })}
                   >
-                    {t(`analysis.repertoire.side.${side ?? 'neither'}`)}
+                    {t(`analysis.repertoire.side.${side}`)}
                   </Button>
                 ))}
               </div>

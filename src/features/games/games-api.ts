@@ -20,7 +20,10 @@ export type GameListItem = {
   ecoUrl: string | null
 }
 
-export type StoredGame = { id: string; pgn: string; white: string | null; black: string | null; my_color: Color | null }
+/** Which side of a game was yours. Null: not known yet, so it may be worked out from the player names. */
+export type MySide = Color | 'neither'
+
+export type StoredGame = { id: string; pgn: string; white: string | null; black: string | null; my_color: MySide | null }
 
 export type ImportOutcome = {
   imported: number
@@ -170,12 +173,20 @@ export function useDeleteGame() {
   })
 }
 
-/** Records which side of a game was yours; null when it was neither or is unknown. */
+/** Postgres' code for a value that a check on the column refuses. */
+const CHECK_VIOLATION = '23514'
+
+/** Records which side of a game was yours, or that neither was. */
 export function useSetMyColor() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, color }: { id: string; color: Color | null }) => {
-      const { error } = await requireSupabase().from('games').update({ my_color: color }).eq('id', id)
+    mutationFn: async ({ id, color }: { id: string; color: MySide }) => {
+      let { error } = await requireSupabase().from('games').update({ my_color: color }).eq('id', id)
+      // A database without the migration that allows "neither" refuses it; there it is stored
+      // as empty, as it was before.
+      if (error?.code === CHECK_VIOLATION && color === 'neither') {
+        ;({ error } = await requireSupabase().from('games').update({ my_color: null }).eq('id', id))
+      }
       if (error) throw error
     },
     onMutate: ({ id, color }) => {
