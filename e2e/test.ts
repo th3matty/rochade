@@ -4,21 +4,25 @@ import { FakeSupabase, SESSION_KEY, session } from './fake-supabase.ts'
 /**
  * The `test` every end-to-end test imports: the browser starts signed in, and `db` is the
  * Supabase stand-in, empty until the test seeds it. A request the stand-in cannot answer fails
- * the test.
+ * the test. The chess engine does not load unless the test asks for it.
  */
 /** What a browser holds that is signed in and has nothing else stored. */
 export function signedIn(baseURL: string) {
   return { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: SESSION_KEY, value: JSON.stringify(session()) }] }] }
 }
 
-export const test = base.extend<{ db: FakeSupabase }>({
+export const test = base.extend<{ db: FakeSupabase; engine: boolean }>({
+  // The engine is kept from loading unless a test asks for it with `test.use({ engine: true })`.
+  // It takes every processor core it gets, and a handful of them at once make the other tests time out.
+  engine: [false, { option: true }],
   storageState: async ({ baseURL }, provide) => {
     await provide(signedIn(baseURL!))
   },
   db: [
-    async ({ context }, provide) => {
+    async ({ context, engine }, provide) => {
       const db = new FakeSupabase()
       await db.attach(context)
+      if (!engine) await context.route('**/engine/**', (route) => route.abort())
       await provide(db)
       expect(db.unhandled, 'requests the Supabase stand-in could not answer').toEqual([])
     },

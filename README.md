@@ -38,7 +38,7 @@ pnpm dev
 
 `pnpm e2e` builds the app into `dist-e2e`, serves it on port 4183 and drives it in a headless Chromium. Before the first run, download the browser with `pnpm exec playwright install chromium`.
 
-The tests need no Supabase project and no account. The build is pointed at an address where nothing listens, and `e2e/fake-supabase.ts` answers the app's requests from tables in memory; each test starts signed in as a made-up user and seeds the rows it needs. A request the stand-in cannot answer fails the test. The stand-in knows nothing of row-level security, so who may see what is not covered by these tests.
+The tests need no Supabase project and no account. The build is pointed at an address where nothing listens, and `e2e/fake-supabase.ts` answers the app's requests from tables in memory; each test starts signed in as a made-up user and seeds the rows it needs. A request the stand-in cannot answer fails the test. The chess engine is kept from loading, because several of them at once slow every other test down; a test that needs it says `test.use({ engine: true })`. The stand-in knows nothing of row-level security, so who may see what is not covered by these tests.
 
 A test file is named `*.e2e.ts` and imports `test` from `e2e/test.ts`. Every test runs twice: in a desktop window and in one 360 px wide. A failed test leaves a trace in `test-results`; open it with `pnpm exec playwright show-trace <file>`.
 
