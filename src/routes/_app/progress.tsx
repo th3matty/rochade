@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { confirmAction, toast } from '@/lib/feedback'
 import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -263,7 +264,12 @@ function DwzSection() {
                     variant="ghost"
                     size="sm"
                     disabled={remove.isPending}
-                    onClick={() => window.confirm(t('progress.dwz.confirmDelete', { date: showDate(item.date) })) && remove.mutate(item.id)}
+                    onClick={() => {
+                      const date = showDate(item.date)
+                      void confirmAction({ title: t('progress.dwz.confirmDelete', { date }), confirm: t('progress.dwz.delete'), destructive: true }).then(
+                        (yes) => yes && remove.mutate(item.id, { onSuccess: () => toast(t('progress.dwz.deleted', { date })) }),
+                      )
+                    }}
                   >
                     {t('progress.dwz.delete')}
                   </Button>

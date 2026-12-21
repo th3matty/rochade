@@ -13,6 +13,7 @@ import {
   useRepertoires,
   type Repertoire,
 } from '@/features/repertoire/repertoire-api'
+import { confirmAction, toast } from '@/lib/feedback'
 
 export const Route = createFileRoute('/_app/repertoire/')({ component: Repertoires })
 
@@ -22,8 +23,6 @@ function Repertoires() {
   const create = useCreateRepertoire()
   const [name, setName] = useState('')
   const [color, setColor] = useState<Color>('white')
-  /** What the last merge did, to say so once the merged repertoire has left the list. */
-  const [merged, setMerged] = useState<{ target: string; moved: number; total: number } | null>(null)
 
   function onCreate(event: FormEvent) {
     event.preventDefault()
@@ -69,11 +68,6 @@ function Repertoires() {
           {t('repertoire.loadError')} <span className="text-xs">({repertoires.error.message})</span>
         </p>
       ) : null}
-      {merged ? (
-        <p role="status" className="text-sm" data-testid="merge-outcome">
-          {t('repertoire.merged', merged)}
-        </p>
-      ) : null}
       {repertoires.data ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {(['white', 'black'] as const).map((side) => {
@@ -84,7 +78,7 @@ function Repertoires() {
                 {items.length === 0 ? <p className="text-sm text-muted-foreground">{t('repertoire.empty')}</p> : null}
                 <ul className="flex flex-col gap-1">
                   {items.map((item) => (
-                    <RepertoireItem key={item.id} repertoire={item} others={items.filter((other) => other.id !== item.id)} onMerged={setMerged} />
+                    <RepertoireItem key={item.id} repertoire={item} others={items.filter((other) => other.id !== item.id)} />
                   ))}
                 </ul>
               </section>
@@ -100,10 +94,9 @@ type ItemProps = {
   repertoire: Repertoire
   /** The other repertoires of the same colour: the ones this one can be merged into. */
   others: Repertoire[]
-  onMerged: (outcome: { target: string; moved: number; total: number }) => void
 }
 
-function RepertoireItem({ repertoire, others, onMerged }: ItemProps) {
+function RepertoireItem({ repertoire, others }: ItemProps) {
   const { t } = useTranslation()
   const rename = useRenameRepertoire()
   const remove = useDeleteRepertoire()
@@ -120,6 +113,12 @@ function RepertoireItem({ repertoire, others, onMerged }: ItemProps) {
     rename.mutate({ id: repertoire.id, name }, { onSuccess: () => setDraft(null) })
   }
 
+  async function onDelete() {
+    const { name } = repertoire
+    if (!(await confirmAction({ title: t('repertoire.confirmDeleteTitle', { name }), description: t('repertoire.confirmDelete'), confirm: t('repertoire.delete'), destructive: true }))) return
+    remove.mutate(repertoire.id, { onSuccess: () => toast(t('repertoire.deleted', { name })) })
+  }
+
   async function onMerge(event: FormEvent) {
     event.preventDefault()
     const target = others.find((other) => other.id === mergeInto)
@@ -131,8 +130,10 @@ function RepertoireItem({ repertoire, others, onMerged }: ItemProps) {
     } catch {
       return setCountFailed(true)
     }
-    if (!window.confirm(t('repertoire.confirmMerge', { count: total, source: repertoire.name, target: target.name }))) return
-    merge.mutate({ source: repertoire.id, target: target.id }, { onSuccess: (moved) => onMerged({ target: target.name, moved, total }) })
+    const names = { source: repertoire.name, target: target.name }
+    const go = await confirmAction({ title: t('repertoire.confirmMergeTitle', names), description: t('repertoire.confirmMerge', { count: total, ...names }), confirm: t('repertoire.mergeGo'), destructive: true })
+    if (!go) return
+    merge.mutate({ source: repertoire.id, target: target.id }, { onSuccess: (moved) => toast(t('repertoire.merged', { target: target.name, moved, total })) })
   }
 
   if (mergeInto !== null) {
@@ -190,7 +191,7 @@ function RepertoireItem({ repertoire, others, onMerged }: ItemProps) {
         variant="outline"
         size="sm"
         disabled={remove.isPending}
-        onClick={() => window.confirm(t('repertoire.confirmDelete', { name: repertoire.name })) && remove.mutate(repertoire.id)}
+        onClick={() => void onDelete()}
       >
         {t('repertoire.delete')}
       </Button>

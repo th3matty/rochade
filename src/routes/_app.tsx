@@ -2,6 +2,7 @@ import { createFileRoute, Link, Outlet, redirect, useLocation, useNavigate } fro
 import { ChevronDownIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FeedbackHost } from '@/components/feedback-host'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAccountSync } from '@/features/account/account-sync'
@@ -144,6 +145,7 @@ function AppLayout() {
       <main className="flex-1 p-4 md:p-6">
         <Outlet />
       </main>
+      <FeedbackHost />
     </div>
   )
 }

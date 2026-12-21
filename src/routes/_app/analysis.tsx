@@ -22,6 +22,7 @@ import { useRepertoireBook } from '@/features/repertoire/repertoire-api'
 import { checkRepertoire, type GameStep } from '@/features/repertoire/repertoire-check'
 import { epdOf } from '@/features/repertoire/repertoire-tree'
 import { mistakeCard } from '@/features/games/mistake-card'
+import { confirmAction, toast } from '@/lib/feedback'
 import { useCreateCards, useGameCardRefs } from '@/features/training/cards-api'
 
 // The chart library is large and only needed once a game has been reviewed.
@@ -172,13 +173,18 @@ function Analysis() {
 
   const deleteGame = useDeleteGame()
   const navigate = useNavigate()
-  function onDeleteGame() {
+  async function onDeleteGame() {
     if (!libraryGame) return
     const players = `${libraryGame.white ?? '?'} – ${libraryGame.black ?? '?'}`
     const cards = cardRefs.data?.size ?? 0
-    const question = cards > 0 ? t('analysis.confirmDeleteCards', { players, count: cards }) : t('analysis.confirmDelete', { players })
-    if (!window.confirm(question)) return
-    deleteGame.mutate(libraryGame.id, { onSuccess: () => void navigate({ to: '/games' }) })
+    const description = cards > 0 ? t('analysis.confirmDeleteCards', { players, count: cards }) : t('analysis.confirmDelete', { players })
+    if (!(await confirmAction({ title: t('analysis.confirmDeleteTitle'), description, confirm: t('analysis.deleteGame'), destructive: true }))) return
+    deleteGame.mutate(libraryGame.id, {
+      onSuccess: () => {
+        toast(t('analysis.deleted', { players }))
+        void navigate({ to: '/games' })
+      },
+    })
   }
   const addCard = useCreateCards('game')
   const cursorIndex = mainline.indexOf(cursor)
@@ -288,7 +294,7 @@ function Analysis() {
           <div className="mt-3 flex flex-wrap items-center gap-1">
             <StepButtons tree={tree} cursor={cursor} onStep={step} />
             {libraryGame ? (
-              <Button variant="outline" size="sm" className="ml-auto" disabled={deleteGame.isPending} onClick={onDeleteGame}>
+              <Button variant="outline" size="sm" className="ml-auto" disabled={deleteGame.isPending} onClick={() => void onDeleteGame()}>
                 {t('analysis.deleteGame')}
               </Button>
             ) : null}

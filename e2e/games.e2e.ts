@@ -100,19 +100,27 @@ test('a game is deleted from the library together with its review and its cards'
   const remove = page.getByRole('button', { name: 'Delete game' })
   expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
 
-  // Saying no to the question keeps the game.
-  let question = ''
-  page.once('dialog', (dialog) => {
-    question = dialog.message()
-    void dialog.dismiss()
-  })
+  // The app asks in its own dialog and says what goes with the game. Cancel keeps it.
+  const dialog = page.getByRole('alertdialog')
   await remove.click()
-  expect(question).toBe('Delete the game Anna Example – Ben Sample from your library? Its review and the 1 training card made from it are deleted with it.')
+  await expect(dialog.getByRole('heading')).toHaveText('Delete this game?')
+  await expect(dialog).toContainText('Anna Example – Ben Sample is removed from your library, together with its review and the 1 training card made from it.')
+  expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
   expect(db.rows('games')).toHaveLength(2)
 
-  page.once('dialog', (dialog) => void dialog.accept())
+  // So does Escape.
   await remove.click()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  expect(db.rows('games')).toHaveLength(2)
+
+  await remove.click()
+  await dialog.getByRole('button', { name: 'Delete game' }).click()
   await expect(page).toHaveURL(/\/games$/)
+  await expect(page.getByTestId('toasts').getByRole('status')).toHaveText('The game Anna Example – Ben Sample was deleted.')
   await expect(page.getByText('1 game', { exact: true })).toBeVisible()
   await expect(page.getByTestId('game-rows').getByRole('row')).toHaveText(/Cara Sample – Anna Example/)
   expect(db.rows('games').map((row) => row.id)).toEqual([other.id])

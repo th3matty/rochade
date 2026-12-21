@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { InfoIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,7 @@ import { Board } from '@/features/board/board'
 import { viewPosition, type PositionView, type PromotionPiece } from '@/features/board/position'
 import { MoveNotes } from '@/features/repertoire/move-notes'
 import { PgnPanel } from '@/features/repertoire/pgn-panel'
+import { confirmAction, toast } from '@/lib/feedback'
 import {
   useAddRepertoireMove,
   useDeleteRepertoireMove,
@@ -76,17 +78,22 @@ function RepertoireEditor() {
     addMove.add({ ...plan.insert, id: rowId, parent_id: parent })
   }
 
-  function onDelete() {
+  async function onDelete() {
     const rowId = rowIds[cursor]
     if (!rowId) return
     let following = 0
     const count = (nodeId: number) => tree.nodes[nodeId].children.forEach((child) => ((following += 1), count(child)))
     count(cursor)
     const move = lineText(tree, cursor)
-    const question = following === 0 ? t('repertoire.confirmDeleteMove', { move }) : t('repertoire.confirmDeleteLine', { move, count: following })
-    if (!window.confirm(question)) return
+    const description = following === 0 ? t('repertoire.confirmDeleteOne') : t('repertoire.confirmDeleteLine', { count: following })
+    if (!(await confirmAction({ title: t('repertoire.confirmDeleteMove', { move }), description, confirm: t('repertoire.delete'), destructive: true }))) return
     const parent = node.parent ?? ROOT
-    deleteMove.mutate(rowId, { onSuccess: () => moveCursor(rowIds[parent] ?? null) })
+    deleteMove.mutate(rowId, {
+      onSuccess: () => {
+        moveCursor(rowIds[parent] ?? null)
+        toast(t('repertoire.deletedMoves', { count: following + 1 }))
+      },
+    })
   }
 
   if (repertoires.isPending || moves.isPending) return <p className="text-sm text-muted-foreground">{t('repertoire.loading')}</p>
@@ -131,6 +138,18 @@ function RepertoireEditor() {
               {t(`repertoire.${repertoire.color}`)} · {t('repertoire.moveCount', { count: moveCount })}
             </span>
           </div>
+          {/* Opens by tap or click, so it works on a phone, where nothing can be hovered. */}
+          <details className="mt-2 rounded-lg border px-3 py-2 text-sm" data-testid="variations-hint">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <InfoIcon className="size-4 shrink-0" aria-hidden />
+              {t('repertoire.hint.title')}
+            </summary>
+            <div className="mt-2 flex flex-col gap-2 text-muted-foreground">
+              <p>{t('repertoire.hint.add')}</p>
+              <p>{t('repertoire.hint.join')}</p>
+              <p>{t('repertoire.hint.train')}</p>
+            </div>
+          </details>
         </div>
 
         <section className="rounded-lg border p-4">
@@ -144,7 +163,7 @@ function RepertoireEditor() {
             <Button variant="outline" size="sm" aria-label={t('analysis.previous')} disabled={atStart} onClick={() => goTo(stepFrom(tree, cursor, 'previous'))}>‹</Button>
             <Button variant="outline" size="sm" aria-label={t('analysis.next')} disabled={atEnd} onClick={() => goTo(stepFrom(tree, cursor, 'next'))}>›</Button>
             <Button variant="outline" size="sm" aria-label={t('analysis.last')} disabled={atEnd} onClick={() => goTo(stepFrom(tree, cursor, 'last'))}>»</Button>
-            <Button variant="outline" size="sm" className="ml-auto" disabled={atStart || deleteMove.isPending} onClick={onDelete}>
+            <Button variant="outline" size="sm" className="ml-auto" disabled={atStart || deleteMove.isPending} onClick={() => void onDelete()}>
               {t('repertoire.deleteMove')}
             </Button>
           </div>

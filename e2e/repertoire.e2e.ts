@@ -139,19 +139,17 @@ test('a repertoire is merged into another of the same colour', async ({ page, db
   await expect(white.getByRole('combobox').getByRole('option')).toHaveText(['Italian B'])
   expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
 
-  // Saying no to the question changes nothing.
-  let question = ''
-  page.once('dialog', (dialog) => {
-    question = dialog.message()
-    void dialog.dismiss()
-  })
+  // The question names both repertoires and how many moves are involved. Cancel changes nothing.
+  const dialog = page.getByRole('alertdialog')
   await white.getByRole('button', { name: 'Merge', exact: true }).click()
-  await expect.poll(() => question).toContain('Merge the 3 moves of "Italian A" into "Italian B"?')
+  await expect(dialog.getByRole('heading')).toHaveText('Merge "Italian A" into "Italian B"?')
+  await expect(dialog).toContainText('"Italian A" has 3 moves.')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
   expect(db.rows('repertoires')).toHaveLength(3)
 
-  page.once('dialog', (dialog) => void dialog.accept())
   await white.getByRole('button', { name: 'Merge', exact: true }).click()
-  await expect(page.getByTestId('merge-outcome')).toHaveText('Merged into "Italian B": 1 of 3 moves were new, the others were already there.')
+  await dialog.getByRole('button', { name: 'Merge', exact: true }).click()
+  await expect(page.getByTestId('toasts').getByRole('status')).toHaveText('Merged into "Italian B": 1 of 3 moves were new, the others were already there.')
   await expect(white.getByRole('listitem')).toHaveCount(1)
   await expect(white.getByRole('listitem')).toContainText('Italian B')
 
@@ -169,10 +167,55 @@ test('a merge the database refuses says so and leaves both repertoires', async (
   ])
   await page.goto('/repertoire')
   // The test has not said what the function does: the stand-in answers with an error, as a database without the migration would.
-  page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('listitem').filter({ hasText: 'Italian A' }).getByRole('button', { name: 'Merge…' }).click()
   await page.getByRole('button', { name: 'Merge', exact: true }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Merge', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('The repertoires could not be merged. Nothing was changed.')
   expect(db.rows('repertoires')).toHaveLength(2)
   db.unhandled.length = 0
+})
+
+test('deleting a move or a whole repertoire asks first and says what was done', async ({ page, db }) => {
+  const [repertoire] = db.seed('repertoires', [{ color: 'white', name: 'Italian' }])
+  await page.goto(`/repertoire/${repertoire.id}`)
+  await expect(page.getByTestId('repertoire-name')).toBeVisible()
+  await move(page, 'e2', 'e4')
+  await move(page, 'e7', 'e5')
+  await move(page, 'g1', 'f3')
+  await expect.poll(() => db.rows('repertoire_moves')).toHaveLength(3)
+
+  const dialog = page.getByRole('alertdialog')
+  const toasts = page.getByTestId('toasts')
+  await page.getByTestId('moves').getByRole('button', { name: 'e5' }).click()
+  await page.getByRole('button', { name: 'Delete this move' }).click()
+  await expect(dialog.getByRole('heading')).toContainText('e5')
+  await expect(dialog).toContainText('The move that follows it is deleted too')
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(toasts.getByRole('status')).toHaveText('2 moves were deleted.')
+  await expect.poll(() => db.rows('repertoire_moves').map((row) => row.san)).toEqual(['e4'])
+
+  // A toast can be closed before it leaves by itself.
+  await toasts.getByRole('button', { name: 'Close' }).click()
+  await expect(toasts.getByRole('status')).toHaveCount(0)
+
+  await page.goto('/repertoire')
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(dialog.getByRole('heading')).toHaveText('Delete the repertoire "Italian"?')
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(toasts.getByRole('status')).toHaveText('The repertoire "Italian" was deleted.')
+  expect(db.rows('repertoires')).toHaveLength(0)
+  expect(db.rows('repertoire_moves')).toHaveLength(0)
+})
+
+test('the repertoire page explains how variations work', async ({ page, db }) => {
+  const [repertoire] = db.seed('repertoires', [{ color: 'white', name: 'Italian' }])
+  await page.goto(`/repertoire/${repertoire.id}`)
+  const hint = page.getByTestId('variations-hint')
+  await expect(hint.getByText('One repertoire, many variations')).toBeVisible()
+  await expect(hint.getByText('each of your moves is a card of its own')).toBeHidden()
+  await hint.getByText('One repertoire, many variations').click()
+  await expect(hint.getByText('go back to any move and play a different one')).toBeVisible()
+  await expect(hint.getByText('whole repertoires can be merged')).toBeVisible()
+  await expect(hint.getByText('each of your moves is a card of its own')).toBeVisible()
+  expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
 })
