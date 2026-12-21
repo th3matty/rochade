@@ -51,14 +51,21 @@ export function card(kind: 'repertoire' | 'exercise' | 'game', due: Date, fields
  */
 export async function move(page: Page, from: string, to: string, bottom: 'white' | 'black' = 'white'): Promise<void> {
   const board = page.locator('cg-board')
-  const box = await board.boundingBox()
+  // A click can only land on what is inside the window. A page that goes from one position to
+  // the next replaces its board, so finding it is tried again if it vanishes meanwhile.
+  let box = null as Awaited<ReturnType<typeof board.boundingBox>>
+  await expect(async () => {
+    await board.scrollIntoViewIfNeeded({ timeout: 1000 })
+    box = await board.boundingBox({ timeout: 1000 })
+    expect(box).not.toBeNull()
+  }).toPass()
   if (!box) throw new Error('There is no board on the page')
   const click = (square: string) => {
     const file = square.charCodeAt(0) - 'a'.charCodeAt(0)
     const rank = Number(square[1]) - 1
     const column = bottom === 'white' ? file : 7 - file
     const row = bottom === 'white' ? 7 - rank : rank
-    return page.mouse.click(box.x + ((column + 0.5) * box.width) / 8, box.y + ((row + 0.5) * box.height) / 8)
+    return page.mouse.click(box!.x + ((column + 0.5) * box!.width) / 8, box!.y + ((row + 0.5) * box!.height) / 8)
   }
   // A page may show a position a moment before its pieces can be moved. The marks on the squares
   // a piece can go to tell that the board took the first click; until then it is tried again.
