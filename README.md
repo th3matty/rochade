@@ -29,9 +29,18 @@ pnpm dev
 | `pnpm dev` | Start the dev server |
 | `pnpm build` | Production build, then type check |
 | `pnpm test` | Unit tests |
+| `pnpm e2e` | End-to-end tests in a browser (see below) |
 | `pnpm lint` | Lint |
 | `pnpm check-bundle` | After a build: check the size of the first load against its budget |
 | `pnpm check-chapter <file>` | Check a [chapter file](docs/chapter-file.md) before importing it |
+
+## End-to-end tests
+
+`pnpm e2e` builds the app into `dist-e2e`, serves it on port 4183 and drives it in a headless Chromium. Before the first run, download the browser with `pnpm exec playwright install chromium`.
+
+The tests need no Supabase project and no account. The build is pointed at an address where nothing listens, and `e2e/fake-supabase.ts` answers the app's requests from tables in memory; each test starts signed in as a made-up user and seeds the rows it needs. A request the stand-in cannot answer fails the test. The stand-in knows nothing of row-level security, so who may see what is not covered by these tests.
+
+A test file is named `*.e2e.ts` and imports `test` from `e2e/test.ts`. Every test runs twice: in a desktop window and in one 360 px wide. A failed test leaves a trace in `test-results`; open it with `pnpm exec playwright show-trace <file>`.
 
 ## Engine builds
 

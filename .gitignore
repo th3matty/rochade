@@ -40,3 +40,8 @@ public/engine
 
 # Chapter files digitised from books: private content that never enters the repository
 content
+
+# End-to-end tests: their build and what a failed run leaves behind
+dist-e2e
+test-results
+playwright-report
