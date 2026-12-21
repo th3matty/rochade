@@ -183,30 +183,46 @@ const same = (a: unknown, b: unknown) => String(a) === String(b)
 
 /** Numbers compare as numbers; everything else as text, which orders ISO dates correctly. */
 function compare(a: unknown, b: unknown): number {
-  if (a === null || a === undefined) return b === null || b === undefined ? 0 : 1
-  if (b === null || b === undefined) return -1
   const [x, y] = [Number(a), Number(b)]
   if (typeof a !== 'boolean' && typeof b !== 'boolean' && !Number.isNaN(x) && !Number.isNaN(y) && a !== '' && b !== '') return x - y
   return String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0
 }
 
-/** `id, title` picks columns, `*` or nothing picks all. Related tables in a select are not known. */
+/**
+ * `id, title` picks columns, `*` or nothing picks all. A column can be renamed (`name:column`)
+ * and can reach into a JSON value (`headers->>Opening`). Related tables in a select are not known.
+ */
 function projection(select: string | null): (row: Row) => Row {
   if (!select || select.trim() === '*') return (row) => row
-  if (/[(:]/.test(select)) throw new Unsupported(`select "${select}" (related tables and renamed columns are not known)`)
-  const columns = select.split(',').map((column) => column.trim())
-  return (row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))
+  if (select.includes('(')) throw new Unsupported(`select "${select}" (related tables are not known)`)
+  const columns = select.split(',').map((part) => {
+    const spec = part.trim()
+    const colon = spec.indexOf(':')
+    const path = (colon < 0 ? spec : spec.slice(colon + 1)).split(/->>?/)
+    const name = colon < 0 ? path.at(-1)! : spec.slice(0, colon)
+    const read = (row: Row) => path.reduce<unknown>((value, key) => (value == null ? null : (value as Row)[key]), row) ?? null
+    return { name, read }
+  })
+  return (row) => Object.fromEntries(columns.map(({ name, read }) => [name, read(row)]))
 }
 
+/** `played_at.desc.nullslast,id`: as in Postgres, empty values come last going up and first going down unless the request says otherwise. */
 function sort(rows: Row[], order: string | null): Row[] {
   if (!order) return rows
   const keys = order.split(',').map((part) => {
-    const [column, direction] = part.split('.')
-    return { column, sign: direction === 'desc' ? -1 : 1 }
+    const [column, ...words] = part.split('.')
+    const down = words.includes('desc')
+    const emptyFirst = words.includes('nullsfirst') || (down && !words.includes('nullslast'))
+    return { column, sign: down ? -1 : 1, emptyFirst }
   })
   return [...rows].sort((a, b) => {
-    for (const { column, sign } of keys) {
-      const result = compare(a[column], b[column])
+    for (const { column, sign, emptyFirst } of keys) {
+      const [x, y] = [a[column] ?? null, b[column] ?? null]
+      if (x === null || y === null) {
+        if (x === y) continue
+        return (x === null) === emptyFirst ? -1 : 1
+      }
+      const result = compare(x, y)
       if (result !== 0) return result * sign
     }
     return 0

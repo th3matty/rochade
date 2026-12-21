@@ -1,0 +1,83 @@
+import { expect, test } from './test.ts'
+
+// Two made-up games; the names belong to nobody.
+const PGN = `[Event "Club evening"]
+[Date "2026.03.14"]
+[White "Anna Example"]
+[Black "Ben Sample"]
+[Result "1-0"]
+[ECO "C50"]
+[Opening "Italian Game"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 1-0
+
+[Event "Club evening"]
+[Date "2026.03.21"]
+[White "Cara Sample"]
+[Black "Anna Example"]
+[Result "1/2-1/2"]
+
+1. d4 d5 2. c4 e6 1/2-1/2
+`
+
+test('a pasted PGN lands in the library and opens in the viewer', async ({ page, db }, testInfo) => {
+  await page.goto('/games')
+  await expect(page.getByText('No games yet. Import a PGN to start your library.')).toBeVisible()
+
+  await page.getByRole('textbox', { name: 'PGN' }).fill(PGN)
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+
+  await expect(page.getByTestId('import-outcome')).toHaveText('2 games imported.')
+  await expect(page.getByText('2 games', { exact: true })).toBeVisible()
+  expect(db.rows('games').map((game) => [game.white, game.black, game.result, game.source])).toEqual([
+    ['Anna Example', 'Ben Sample', '1-0', 'paste'],
+    ['Cara Sample', 'Anna Example', '1/2-1/2', 'paste'],
+  ])
+
+  // The newest game comes first.
+  const rows = page.getByTestId('game-rows').getByRole('row')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText('Cara Sample – Anna Example')
+  await expect(rows.nth(1)).toContainText('Anna Example – Ben Sample')
+  await expect(rows.nth(1)).toContainText('Mar 14, 2026')
+  // The narrow window has no room for the opening.
+  if (testInfo.project.name === 'desktop') await expect(rows.nth(1)).toContainText('C50 · Italian Game')
+  expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
+
+  // The same text again adds nothing.
+  await page.getByRole('textbox', { name: 'PGN' }).fill(PGN)
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(page.getByTestId('import-outcome')).toHaveText('2 games skipped: already in the library.')
+  expect(db.rows('games')).toHaveLength(2)
+
+  await rows.nth(1).click()
+  await expect(page).toHaveURL(/\/analysis\?game=/)
+  await expect(page.getByTestId('players')).toHaveText('Anna Example – Ben Sample')
+
+  const moves = page.getByTestId('moves')
+  const current = moves.locator('[aria-current="step"]')
+  await expect(moves.getByRole('button')).toHaveCount(8)
+  // The game opens at its start.
+  await expect(page.getByRole('button', { name: 'First move' })).toBeDisabled()
+  await expect(current).toHaveCount(0)
+  await page.getByRole('button', { name: 'Next move' }).click()
+  await expect(current).toHaveText('e4')
+  await page.getByRole('button', { name: 'Next move' }).click()
+  await expect(current).toHaveText('e5')
+  await page.getByRole('button', { name: 'Last move' }).click()
+  await expect(current).toHaveText('Nf6')
+  await expect(page.getByRole('button', { name: 'Next move' })).toBeDisabled()
+  await moves.getByRole('button', { name: 'Bc4' }).click()
+  await expect(current).toHaveText('Bc4')
+  await page.getByRole('button', { name: 'First move' }).click()
+  await expect(current).toHaveCount(0)
+  expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
+})
+
+test('a game with an illegal move is named and left out', async ({ page, db }) => {
+  await page.goto('/games')
+  await page.getByRole('textbox', { name: 'PGN' }).fill('[White "Anna Example"]\n[Black "Ben Sample"]\n\n1. e4 e5 2. Ke3 *')
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(page.getByTestId('import-outcome')).toHaveText('Game 1 (Anna Example – Ben Sample): move 2 (Ke3) is not legal.')
+  expect(db.rows('games')).toHaveLength(0)
+})
