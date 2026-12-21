@@ -49,7 +49,7 @@ export const en = {
     repeats_one: '{{count}} chapter below the pass mark, to repeat:',
     repeats_other: '{{count}} chapters below the pass mark, to repeat:',
   },
-  nav: { home: 'Today', train: 'Training', games: 'Games', repertoire: 'Repertoire', course: 'Book', analysis: 'Analysis', menu: 'Menu', settings: 'Settings', progress: 'Progress' },
+  nav: { home: 'Today', train: 'Training', games: 'Games', repertoire: 'Repertoire', repertoires: 'Repertoires', course: 'Book', analysis: 'Analysis', menu: 'Menu', settings: 'Settings', progress: 'Progress' },
   analysis: {
     loadingFull: 'The full engine is about 94 MB. The first start downloads it; after that it starts at once.',
     depth: 'Depth {{depth}}',
@@ -410,6 +410,11 @@ export const en = {
   },
   settings: {
     title: 'Settings',
+    language: {
+      title: 'Language',
+      intro: 'The language of the app. The choice is kept in this browser.',
+      english: 'Use English',
+    },
     theme: {
       title: 'Appearance',
       intro: 'Light or dark colours. "System" follows this device. The choice is kept in this browser.',

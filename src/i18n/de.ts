@@ -51,7 +51,7 @@ export const de: Translation = {
     repeats_one: '{{count}} Kapitel unter der Bestehensgrenze, zu wiederholen:',
     repeats_other: '{{count}} Kapitel unter der Bestehensgrenze, zu wiederholen:',
   },
-  nav: { home: 'Heute', train: 'Training', games: 'Partien', repertoire: 'Repertoire', course: 'Buch', analysis: 'Analyse', menu: 'Menü', settings: 'Einstellungen', progress: 'Fortschritt' },
+  nav: { home: 'Heute', train: 'Training', games: 'Partien', repertoire: 'Repertoire', repertoires: 'Repertoires', course: 'Buch', analysis: 'Analyse', menu: 'Menü', settings: 'Einstellungen', progress: 'Fortschritt' },
   analysis: {
     loadingFull: 'Die volle Engine ist etwa 94 MB groß. Beim ersten Start wird sie geladen; danach startet sie sofort.',
     depth: 'Tiefe {{depth}}',
@@ -412,6 +412,11 @@ export const de: Translation = {
   },
   settings: {
     title: 'Einstellungen',
+    language: {
+      title: 'Sprache',
+      intro: 'Die Sprache der App. Die Wahl wird in diesem Browser gespeichert.',
+      english: 'Englisch verwenden',
+    },
     theme: {
       title: 'Darstellung',
       intro: 'Helle oder dunkle Farben. „System“ folgt diesem Gerät. Die Wahl wird in diesem Browser gespeichert.',

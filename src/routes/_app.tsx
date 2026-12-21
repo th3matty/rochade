@@ -1,8 +1,9 @@
-import { createFileRoute, Link, Outlet, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, Outlet, redirect, useLocation, useNavigate } from '@tanstack/react-router'
+import { ChevronDownIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LanguageSwitch } from '@/components/language-switch'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAccountSync } from '@/features/account/account-sync'
 import { useAuth } from '@/features/auth/auth-context'
 import { useOutboxSync } from '@/features/training/cards-api'
@@ -34,16 +35,24 @@ function sessionKept(): boolean {
   return storedUserId(import.meta.env.VITE_SUPABASE_URL as string | undefined) !== null
 }
 
+/** The pages in the header. An entry with `pages` is a group: a menu on a wide screen, a headed list in the folded menu. */
 const NAV = [
   { to: '/', key: 'home', exact: true },
   { to: '/games', key: 'games', exact: false },
-  { to: '/train', key: 'train', exact: false },
-  { to: '/repertoire', key: 'repertoire', exact: false },
+  // Training sits with the repertoires: learning their moves is where most cards come from.
+  {
+    key: 'repertoire',
+    pages: [
+      { to: '/repertoire', key: 'repertoires' },
+      { to: '/train', key: 'train' },
+    ],
+  },
   { to: '/course', key: 'course', exact: false },
   { to: '/progress', key: 'progress', exact: false },
   { to: '/analysis', key: 'analysis', exact: false },
-  { to: '/settings', key: 'settings', exact: false },
 ] as const
+
+const LINK = 'rounded py-1.5 text-sm text-muted-foreground hover:text-foreground lg:py-0 [&.active]:text-foreground'
 
 function AppLayout() {
   const { t } = useTranslation()
@@ -58,20 +67,53 @@ function AppLayout() {
     if (!loading && !session && !sessionKept()) void navigate({ to: '/login' })
   }, [loading, session, navigate])
 
-  const links = NAV.map(({ to, key, exact }) => (
-    <Link
-      key={to}
-      to={to}
-      className="rounded py-1.5 text-sm text-muted-foreground lg:py-0 [&.active]:text-foreground"
-      activeOptions={exact ? { exact: true } : undefined}
-      onClick={() => setMenuOpen(false)}
-    >
-      {t(`nav.${key}`)}
-    </Link>
-  ))
+  const { pathname } = useLocation()
+  const close = () => setMenuOpen(false)
+
+  const wide = NAV.map((entry) =>
+    'pages' in entry ? (
+      <DropdownMenu key={entry.key}>
+        <DropdownMenuTrigger
+          className={`inline-flex cursor-pointer items-center gap-1 rounded text-sm hover:text-foreground ${entry.pages.some((page) => pathname.startsWith(page.to)) ? 'text-foreground' : 'text-muted-foreground'}`}
+        >
+          {t(`nav.${entry.key}`)}
+          <ChevronDownIcon className="size-3.5" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {entry.pages.map((page) => (
+            <DropdownMenuItem key={page.to} render={<Link to={page.to} />}>
+              {t(`nav.${page.key}`)}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : (
+      <Link key={entry.to} to={entry.to} className={LINK} activeOptions={entry.exact ? { exact: true } : undefined}>
+        {t(`nav.${entry.key}`)}
+      </Link>
+    ),
+  )
+  const narrow = NAV.map((entry) =>
+    'pages' in entry ? (
+      <div key={entry.key} className="flex flex-col" role="group" aria-labelledby={`nav-${entry.key}`}>
+        <span id={`nav-${entry.key}`} className="py-1.5 text-sm text-muted-foreground">{t(`nav.${entry.key}`)}</span>
+        {entry.pages.map((page) => (
+          <Link key={page.to} to={page.to} className={`${LINK} pl-4`} onClick={close}>
+            {t(`nav.${page.key}`)}
+          </Link>
+        ))}
+      </div>
+    ) : (
+      <Link key={entry.to} to={entry.to} className={LINK} activeOptions={entry.exact ? { exact: true } : undefined} onClick={close}>
+        {t(`nav.${entry.key}`)}
+      </Link>
+    ),
+  )
   const account = (
     <>
-      <LanguageSwitch />
+      <Link to="/settings" className={LINK} onClick={close}>
+        {t('nav.settings')}
+      </Link>
       <Button variant="outline" size="sm" onClick={() => void requireSupabase().auth.signOut()}>
         {t('auth.signOut')}
       </Button>
@@ -84,9 +126,9 @@ function AppLayout() {
         <div className="flex items-center justify-between px-4 py-3 md:px-6">
           <div className="flex items-center gap-6">
             <span className="font-semibold">{t('app.name')}</span>
-            <nav className="hidden items-center gap-6 lg:flex">{links}</nav>
+            <nav className="hidden items-center gap-6 lg:flex">{wide}</nav>
           </div>
-          <div className="hidden items-center gap-2 lg:flex">{account}</div>
+          <div className="hidden items-center gap-4 lg:flex">{account}</div>
           {/* On a narrow screen the links fold into a menu. */}
           <Button className="lg:hidden" variant="outline" size="sm" aria-expanded={menuOpen} aria-controls="app-menu" onClick={() => setMenuOpen((open) => !open)}>
             {t('nav.menu')}
@@ -94,7 +136,7 @@ function AppLayout() {
         </div>
         {menuOpen ? (
           <div id="app-menu" className="flex flex-col gap-2 border-t px-4 py-3 lg:hidden">
-            <nav className="flex flex-col">{links}</nav>
+            <nav className="flex flex-col">{narrow}</nav>
             <div className="flex items-center justify-between gap-2">{account}</div>
           </div>
         ) : null}

@@ -13,6 +13,7 @@ import {
 } from '@/features/engine/engine-settings'
 import { needsIsolation, resolveBuild, type EngineChoice } from '@/features/engine/uci'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { savePlayerNames, useAccountVersion } from '@/features/account/account-sync'
 import { useAuth } from '@/features/auth/auth-context'
 import { readPlayerNames } from '@/features/games/my-color'
@@ -41,7 +42,8 @@ function NamesInput() {
 }
 
 function Settings() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const english = i18n.resolvedLanguage === 'en'
   const [choice, setChoice] = useState<EngineChoice>(readEngineChoice)
   const theme = useTheme()
   // Names arriving from the account replace what the field shows.
@@ -118,6 +120,17 @@ function Settings() {
               {t(`settings.theme.option.${option}`)}
             </Button>
           ))}
+        </div>
+      </section>
+      <section className="flex flex-col gap-2 rounded-lg border p-4">
+        <div>
+          <h2 className="text-sm font-medium">{t('settings.language.title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('settings.language.intro')}</p>
+        </div>
+        <div className="flex items-center gap-3 text-sm">
+          <span lang="de" className={english ? 'text-muted-foreground' : 'font-medium'}>Deutsch</span>
+          <Switch aria-label={t('settings.language.english')} checked={english} onCheckedChange={(on) => void i18n.changeLanguage(on ? 'en' : 'de')} />
+          <span lang="en" className={english ? 'font-medium' : 'text-muted-foreground'}>English</span>
         </div>
       </section>
       <section className="flex flex-col gap-2 rounded-lg border p-4">
