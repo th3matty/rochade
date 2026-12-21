@@ -1,6 +1,6 @@
 import { useMemo, useReducer } from 'react'
 import { INITIAL_FEN, parsePgnTree, viewPosition, type PositionView, type PromotionPiece } from '@/features/board/position'
-import { addMove, emptyTree, ROOT, stepFrom, treeFromGame, type GameTree, type TreeStep } from './game-tree'
+import { addMove, emptyTree, moveUp, onMainLine, removeFrom, ROOT, stepFrom, treeFromGame, variationStart, type GameTree, type TreeStep } from './game-tree'
 
 type Players = { white?: string; black?: string; result?: string }
 
@@ -13,29 +13,57 @@ type State = {
   version: number
   /** Id of the library game this tree was loaded from, if any. */
   sourceId?: string
+  /** Counts the changes made to the tree since it was loaded: moves added, lines removed or reordered. */
+  edits: number
 }
 
 type Action =
   | { type: 'move'; from: string; to: string; promotion?: PromotionPiece }
   | { type: 'goto'; cursor: number }
   | { type: 'step'; to: TreeStep }
+  | { type: 'remove' }
+  | { type: 'promote' }
   | { type: 'load'; tree: GameTree; players: Players; sourceId?: string }
 
-const EMPTY: State = { tree: emptyTree(INITIAL_FEN), cursor: ROOT, players: {}, version: 0 }
+const EMPTY: State = { tree: emptyTree(INITIAL_FEN), cursor: ROOT, players: {}, version: 0, edits: 0 }
+
+/** The game as played is not to be changed: only what was added to it can be removed. */
+function canRemove(tree: GameTree, cursor: number): boolean {
+  return cursor !== ROOT && !onMainLine(tree, cursor)
+}
+
+/** The variation the cursor is in can move up, but never ahead of the game as played. */
+function promotable(tree: GameTree, cursor: number): number | null {
+  const start = variationStart(tree, cursor)
+  if (start === null) return null
+  const choices = tree.nodes[tree.nodes[start].parent!].children
+  const index = choices.indexOf(start)
+  return index > 1 || (index === 1 && !onMainLine(tree, choices[0])) ? start : null
+}
 
 function reducer(state: State, action: Action): State {
   const { tree, cursor } = state
   switch (action.type) {
     case 'move': {
       const result = addMove(tree, cursor, action.from, action.to, action.promotion)
-      return result ? { ...state, ...result } : state
+      // A move that is already in the tree is only followed.
+      return result ? { ...state, ...result, edits: state.edits + (result.tree === tree ? 0 : 1) } : state
+    }
+    case 'remove': {
+      const result = canRemove(tree, cursor) ? removeFrom(tree, cursor) : null
+      return result ? { ...state, ...result, edits: state.edits + 1 } : state
+    }
+    case 'promote': {
+      const start = promotable(tree, cursor)
+      const moved = start === null ? null : moveUp(tree, start)
+      return moved ? { ...state, tree: moved, edits: state.edits + 1 } : state
     }
     case 'goto':
       return tree.nodes[action.cursor] ? { ...state, cursor: action.cursor } : state
     case 'step':
       return { ...state, cursor: stepFrom(tree, cursor, action.to) }
     case 'load':
-      return { tree: action.tree, cursor: ROOT, players: action.players, version: state.version + 1, sourceId: action.sourceId }
+      return { tree: action.tree, cursor: ROOT, players: action.players, version: state.version + 1, sourceId: action.sourceId, edits: 0 }
   }
 }
 
@@ -62,6 +90,13 @@ export function useGame() {
     players: state.players,
     version: state.version,
     sourceId: state.sourceId,
+    edits: state.edits,
+    /** Whether the move under the cursor was added to the game and can be removed with what follows it. */
+    canRemove: canRemove(state.tree, state.cursor),
+    /** Whether the variation under the cursor can move one place up. */
+    canPromote: promotable(state.tree, state.cursor) !== null,
+    removeFromHere: () => dispatch({ type: 'remove' }),
+    promote: () => dispatch({ type: 'promote' }),
     move: (from: string, to: string, promotion?: PromotionPiece) => dispatch({ type: 'move', from, to, promotion }),
     goTo: (cursor: number) => dispatch({ type: 'goto', cursor }),
     step: (to: TreeStep) => dispatch({ type: 'step', to }),

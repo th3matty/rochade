@@ -23,7 +23,8 @@ export type GameListItem = {
 /** Which side of a game was yours. Null: not known yet, so it may be worked out from the player names. */
 export type MySide = Color | 'neither'
 
-export type StoredGame = { id: string; pgn: string; white: string | null; black: string | null; my_color: MySide | null }
+/** `own_pgn` is the game with the variations added in the viewer; null while there are none. */
+export type StoredGame = { id: string; pgn: string; white: string | null; black: string | null; my_color: MySide | null; own_pgn: string | null }
 
 export type ImportOutcome = {
   imported: number
@@ -54,9 +55,36 @@ async function listGames(): Promise<GameListItem[]> {
 }
 
 async function getGame(id: string): Promise<StoredGame | null> {
-  const { data, error } = await requireSupabase().from('games').select('id, pgn, white, black, my_color').eq('id', id).maybeSingle()
-  if (error) throw error
-  return data as StoredGame | null
+  const db = requireSupabase()
+  const [game, own] = await Promise.all([
+    db.from('games').select('id, pgn, white, black, my_color').eq('id', id).maybeSingle(),
+    db.from('game_variations').select('pgn').eq('game_id', id).maybeSingle(),
+  ])
+  if (game.error) throw game.error
+  if (!game.data) return null
+  // The game opens without its variations rather than not at all.
+  if (own.error) console.warn('The variations of the game could not be loaded.', own.error)
+  return { ...(game.data as Omit<StoredGame, 'own_pgn'>), own_pgn: (own.data as { pgn: string } | null)?.pgn ?? null }
+}
+
+/** One save after the other, so that an earlier state never lands on top of a later one. */
+let variationSaves: Promise<unknown> = Promise.resolve()
+
+/** Keeps a library game with the variations added to it. */
+export function useSaveVariations() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ gameId, pgn }: { gameId: string; pgn: string }) => {
+      const save = variationSaves.then(async () => {
+        const { error } = await requireSupabase().from('game_variations').upsert({ game_id: gameId, pgn, updated_at: new Date().toISOString() }, { onConflict: 'game_id' })
+        if (error) throw error
+      })
+      variationSaves = save.catch(() => {})
+      return save
+    },
+    // The viewer opens the game from here the next time.
+    onSuccess: (_data, { gameId, pgn }) => queryClient.setQueryData<StoredGame | null>(['games', gameId], (game) => (game ? { ...game, own_pgn: pgn } : game)),
+  })
 }
 
 /** Inserts the games and returns how many were new; games already stored are left untouched. */

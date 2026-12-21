@@ -59,7 +59,7 @@ const RESERVED = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', '
  * for each table, the tables whose rows point at it and the column they point with.
  */
 const DEPENDENTS: Record<string, [table: string, column: string][]> = {
-  games: [['game_analyses', 'game_id'], ['cards', 'game_id']],
+  games: [['game_analyses', 'game_id'], ['game_variations', 'game_id'], ['cards', 'game_id']],
   cards: [['review_logs', 'card_id']],
   repertoires: [['repertoire_moves', 'repertoire_id']],
   repertoire_moves: [['repertoire_moves', 'parent_id']],

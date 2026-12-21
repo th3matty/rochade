@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { INITIAL_FEN, parsePgnTree, type ParsedGame } from '@/features/board/position'
-import { addMove, emptyTree, glyphs, lineEnd, moveNumber, ROOT, sibling, treeFromGame, type GameTree } from './game-tree'
+import { INITIAL_FEN, parsePgnTree, writePgn, type ParsedGame } from '@/features/board/position'
+import { addMove, emptyTree, exportMoves, glyphs, lineEnd, moveNumber, moveUp, onMainLine, removeFrom, ROOT, sibling, treeFromGame, variationStart, type GameTree } from './game-tree'
 
 function tree(pgn: string): GameTree {
   return treeFromGame(parsePgnTree(pgn) as ParsedGame)
@@ -84,5 +84,59 @@ describe('glyphs', () => {
     expect(glyphs([1])).toBe('!')
     expect(glyphs([4, 140])).toBe('??')
     expect(glyphs([])).toBe('')
+  })
+})
+
+describe('variations', () => {
+  // 1. e4 e5 is the game; 1... c5 and 1... e6 are variations, and 2. c3 is one inside 1... c5.
+  const game = tree('1. e4 e5 (1... c5 2. Nf3 (2. c3 d5) 2... d6) (1... e6) 2. Nf3 Nc6 *')
+  const id = (san: string, nth = 0) => game.nodes.filter((node) => node.san === san)[nth].id
+  /** The tree written as PGN moves, which shows its whole shape in one line. */
+  const text = (shown: GameTree) => writePgn({}, exportMoves(shown)).split('\n').at(-2)
+
+  it('tells the game as played from what was added to it', () => {
+    expect(['e4', 'e5', 'Nc6'].map((san) => onMainLine(game, id(san)))).toEqual([true, true, true])
+    expect(['c5', 'd6', 'c3', 'e6'].map((san) => onMainLine(game, id(san)))).toEqual([false, false, false, false])
+    expect(onMainLine(game, ROOT)).toBe(true)
+  })
+
+  it('finds the move with which a line leaves another', () => {
+    expect(variationStart(game, id('d6'))).toBe(id('c5'))
+    expect(variationStart(game, id('c5'))).toBe(id('c5'))
+    expect(variationStart(game, id('d5'))).toBe(id('c3'))
+    expect(variationStart(game, id('Nc6'))).toBeNull()
+    expect(variationStart(game, ROOT)).toBeNull()
+  })
+
+  it('removes a move with everything after it and puts the cursor on the move before', () => {
+    const removed = removeFrom(game, id('c5'))!
+    expect(text(removed.tree)).toBe('1. e4 e5 ( 1... e6 ) 2. Nf3 Nc6 *')
+    expect(removed.tree.nodes[removed.cursor].san).toBe('e4')
+    // Every node is at the place its id names, and parents and children agree.
+    removed.tree.nodes.forEach((node, index) => {
+      expect(node.id).toBe(index)
+      for (const child of node.children) expect(removed.tree.nodes[child].parent).toBe(index)
+    })
+    expect(game.nodes).toHaveLength(11)
+  })
+
+  it('removes the end of a line and leaves the starting position alone', () => {
+    const removed = removeFrom(game, id('d6'))!
+    expect(text(removed.tree)).toBe('1. e4 e5 ( 1... c5 2. Nf3 ( 2. c3 d5 ) ) ( 1... e6 ) 2. Nf3 Nc6 *')
+    expect(removed.tree.nodes[removed.cursor].san).toBe('Nf3')
+    expect(removeFrom(game, ROOT)).toBeNull()
+  })
+
+  it('moves a variation one place up among the choices in its position', () => {
+    expect(text(moveUp(game, id('e6'))!)).toBe('1. e4 e5 ( 1... e6 ) ( 1... c5 2. Nf3 ( 2. c3 d5 ) 2... d6 ) 2. Nf3 Nc6 *')
+    expect(text(moveUp(game, id('c3'))!)).toBe('1. e4 e5 ( 1... c5 2. c3 ( 2. Nf3 d6 ) 2... d5 ) ( 1... e6 ) 2. Nf3 Nc6 *')
+    expect(moveUp(game, id('e5'))).toBeNull()
+    expect(moveUp(game, ROOT)).toBeNull()
+  })
+
+  it('comes back from PGN as it was written, with comments, glyphs and the starting position', () => {
+    const annotated = tree('[FEN "6k1/8/8/8/8/8/8/R5K1 w - - 0 20"]\n[SetUp "1"]\n\n{Intro} 20. Ra8+ $1 {Check} (20. Ra7 {Slow} Kf8) 20... Kg7 *')
+    const written = writePgn({ SetUp: '1', FEN: annotated.nodes[ROOT].fen }, exportMoves(annotated), annotated.nodes[ROOT].comments)
+    expect(tree(written)).toEqual(annotated)
   })
 })

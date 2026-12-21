@@ -1,4 +1,4 @@
-import { card, expect, test } from './test.ts'
+import { card, expect, move, test } from './test.ts'
 
 // Two made-up games; the names belong to nobody.
 const PGN = `[Event "Club evening"]
@@ -147,4 +147,58 @@ test('your side is worked out from your names once, and "Neither" chosen by hand
   await expect(side('Neither')).toBeChecked()
   await expect(side('White')).not.toBeChecked()
   expect(game.my_color).toBe('neither')
+})
+
+test('variations added in the viewer are kept with the game, can be reordered and removed', async ({ page, db }) => {
+  const [game] = db.seed('games', [
+    { pgn: '[White "Anna Example"]\n[Black "Ben Sample"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 1-0', white: 'Anna Example', black: 'Ben Sample', result: '1-0', played_at: null, eco: null, headers: {}, my_color: null },
+  ])
+  const moves = page.getByTestId('moves')
+  const current = moves.locator('[aria-current="step"]')
+  const variations = moves.getByTestId('variation')
+  const tools = page.getByTestId('variation-tools')
+  /** The moves of the stored copy, without its headers. */
+  const stored = () => (db.rows('game_variations')[0]?.pgn as string | undefined)?.split('\n').at(-2)
+
+  await page.goto(`/analysis?game=${game.id}`)
+  await moves.getByRole('button', { name: 'e4' }).click()
+  // The game as played cannot be cut short.
+  await expect(tools).toHaveCount(0)
+
+  // Another answer to 1. e4, two moves long, and a second one.
+  await move(page, 'c7', 'c5')
+  await expect(current).toHaveText('c5')
+  await move(page, 'g1', 'f3')
+  await moves.getByRole('button', { name: 'e4' }).click()
+  await move(page, 'e7', 'e6')
+  await expect(variations).toHaveCount(2)
+  await expect(variations.nth(0)).toContainText('c5')
+  await expect.poll(stored).toBe('1. e4 e5 ( 1... c5 2. Nf3 ) ( 1... e6 ) 2. Nf3 Nc6 1-0')
+
+  // The second variation moves ahead of the first, but not ahead of the game.
+  await tools.getByRole('button', { name: 'Move variation up' }).click()
+  await expect(variations.nth(0)).toContainText('e6')
+  await expect(tools.getByRole('button', { name: 'Move variation up' })).toBeDisabled()
+  await expect.poll(stored).toBe('1. e4 e5 ( 1... e6 ) ( 1... c5 2. Nf3 ) 2. Nf3 Nc6 1-0')
+
+  await tools.getByRole('button', { name: 'Delete from here' }).click()
+  await expect(variations).toHaveCount(1)
+  await expect(current).toHaveText('e4')
+  await expect.poll(stored).toBe('1. e4 e5 ( 1... c5 2. Nf3 ) 2. Nf3 Nc6 1-0')
+  // The game itself is as it was imported.
+  expect(game.pgn).toContain('1. e4 e5 2. Nf3 Nc6 1-0')
+
+  // The game opens with its variation the next time.
+  await page.reload()
+  await expect(page.getByTestId('players')).toHaveText('Anna Example – Ben Sample')
+  await expect(variations).toHaveCount(1)
+  await expect(variations).toContainText('c5')
+  await expect(variations).toContainText('Nf3')
+
+  // Saying which side was yours leaves the board where it is.
+  await variations.getByRole('button', { name: 'c5' }).click()
+  await page.getByRole('radio', { name: 'White' }).click()
+  await expect(page.getByRole('radio', { name: 'White' })).toBeChecked()
+  await expect(current).toHaveText('c5')
+  expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
 })

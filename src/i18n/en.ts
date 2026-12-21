@@ -76,6 +76,11 @@ export const en = {
     confirmDeleteCards_one: 'Delete the game {{players}} from your library? Its review and the {{count}} training card made from it are deleted with it.',
     confirmDeleteCards_other: 'Delete the game {{players}} from your library? Its review and the {{count}} training cards made from it are deleted with it.',
     deleteError: 'The game could not be deleted.',
+    variation: {
+      remove: 'Delete from here',
+      up: 'Move variation up',
+      saveError: 'Your variations could not be saved.',
+    },
     repertoire: {
       youPlayed: 'You played:',
       side: { white: 'White', black: 'Black', neither: 'Neither' },

@@ -229,11 +229,15 @@ export function checkMarks(pgn: string): MarkMismatch[] {
   return mismatches
 }
 
-/** A move to write out; `children[0]` continues the line, the rest become variations. */
-export type ExportMove = { san: string; comments: string[]; nags: number[]; shapes: Shape[]; children: ExportMove[] }
+/** A move to write out; `children[0]` continues the line, the rest become variations. `before` holds comments written ahead of the move. */
+export type ExportMove = { san: string; before?: string[]; comments: string[]; nags: number[]; shapes: Shape[]; children: ExportMove[] }
 
-/** Writes a move tree from the standard starting position as PGN, with comments, glyphs and drawn shapes. */
-export function writePgn(headers: Record<string, string>, moves: ExportMove[]): string {
+/**
+ * Writes a move tree as PGN, with comments, glyphs and drawn shapes. The moves start from the
+ * standard starting position unless the headers name another one (SetUp and FEN). `intro` holds
+ * comments before the first move.
+ */
+export function writePgn(headers: Record<string, string>, moves: ExportMove[], intro: string[] = []): string {
   const add = (parent: Node<PgnNodeData>, children: ExportMove[]) => {
     for (const move of children) {
       const shapes: CommentShape[] = move.shapes.flatMap((shape) => {
@@ -243,12 +247,13 @@ export function writePgn(headers: Record<string, string>, moves: ExportMove[]): 
       })
       const text = move.comments.join(' ')
       const comment = text || shapes.length > 0 ? makeComment({ text, shapes }) : ''
-      const child = new ChildNode<PgnNodeData>({ san: move.san, nags: move.nags, comments: comment ? [comment] : [] })
+      const before = move.before?.filter(Boolean) ?? []
+      const child = new ChildNode<PgnNodeData>({ san: move.san, nags: move.nags, comments: comment ? [comment] : [], ...(before.length > 0 ? { startingComments: before } : {}) })
       parent.children.push(child)
       add(child, move.children)
     }
   }
   const root = new Node<PgnNodeData>()
   add(root, moves)
-  return makePgn({ headers: new Map(Object.entries(headers)), moves: root })
+  return makePgn({ headers: new Map(Object.entries(headers)), moves: root, ...(intro.length > 0 ? { comments: intro } : {}) })
 }

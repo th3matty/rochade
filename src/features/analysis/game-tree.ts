@@ -1,4 +1,4 @@
-import { playMove, type ParsedGame, type ParsedMove, type PromotionPiece } from '@/features/board/position'
+import { playMove, type ExportMove, type ParsedGame, type ParsedMove, type PromotionPiece, type Shape } from '@/features/board/position'
 
 /**
  * A game as a tree of positions. Node 0 is the starting position; every other node is the position
@@ -20,6 +20,8 @@ export type TreeNode = {
   before: string[]
   comments: string[]
   nags: number[]
+  /** Arrows and circles drawn on the position; only moves read from a PGN have them. */
+  shapes?: Shape[]
 }
 
 export type GameTree = { nodes: TreeNode[] }
@@ -76,6 +78,65 @@ export function addMove(
   const nodes = tree.nodes.map((other) => (other.id === at ? { ...other, children: [...other.children, id] } : other))
   nodes.push(node)
   return { tree: { nodes }, cursor: id }
+}
+
+/** Whether the move belongs to the game as it was played: the line that takes the first choice in every position. */
+export function onMainLine(tree: GameTree, id: number): boolean {
+  for (let node = tree.nodes[id]; node.parent !== null; node = tree.nodes[node.parent]) {
+    if (tree.nodes[node.parent].children[0] !== node.id) return false
+  }
+  return true
+}
+
+/** The move with which the line through `id` leaves another line: going back, the nearest move that is not the first choice in its position. Null on the main line. */
+export function variationStart(tree: GameTree, id: number): number | null {
+  for (let node = tree.nodes[id]; node.parent !== null; node = tree.nodes[node.parent]) {
+    if (tree.nodes[node.parent].children[0] !== node.id) return node.id
+  }
+  return null
+}
+
+/**
+ * Removes a move and everything that follows it. A node's id is its place in the list, so the
+ * remaining nodes are numbered anew; the cursor goes to the move before. Null for the starting position.
+ */
+export function removeFrom(tree: GameTree, id: number): { tree: GameTree; cursor: number } | null {
+  const first = tree.nodes[id]
+  if (!first || first.parent === null) return null
+  const gone = new Set<number>()
+  const mark = (node: number) => {
+    gone.add(node)
+    for (const child of tree.nodes[node].children) mark(child)
+  }
+  mark(id)
+  const kept = tree.nodes.filter((node) => !gone.has(node.id))
+  const renumbered = new Map(kept.map((node, index) => [node.id, index]))
+  const nodes = kept.map((node) => ({
+    ...node,
+    id: renumbered.get(node.id)!,
+    parent: node.parent === null ? null : renumbered.get(node.parent)!,
+    children: node.children.filter((child) => !gone.has(child)).map((child) => renumbered.get(child)!),
+  }))
+  return { tree: { nodes }, cursor: renumbered.get(first.parent)! }
+}
+
+/** Moves a move one place up among the choices in its position. Null when it is the first choice already. */
+export function moveUp(tree: GameTree, id: number): GameTree | null {
+  const parent = tree.nodes[id]?.parent
+  if (parent === null || parent === undefined) return null
+  const children = [...tree.nodes[parent].children]
+  const index = children.indexOf(id)
+  if (index < 1) return null
+  ;[children[index - 1], children[index]] = [children[index], children[index - 1]]
+  return { nodes: tree.nodes.map((node) => (node.id === parent ? { ...node, children } : node)) }
+}
+
+/** The tree's moves in the shape the PGN writer takes. */
+export function exportMoves(tree: GameTree, from: number = ROOT): ExportMove[] {
+  return tree.nodes[from].children.map((id) => {
+    const { san, before, comments, nags, shapes } = tree.nodes[id]
+    return { san: san ?? '', before, comments, nags, shapes: shapes ?? [], children: exportMoves(tree, id) }
+  })
 }
 
 /** The end of the line that continues from `id`. */

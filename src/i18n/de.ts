@@ -78,6 +78,11 @@ export const de: Translation = {
     confirmDeleteCards_one: 'Die Partie {{players}} aus deiner Bibliothek löschen? Ihre Analyse und die {{count}} Trainingskarte daraus werden mit gelöscht.',
     confirmDeleteCards_other: 'Die Partie {{players}} aus deiner Bibliothek löschen? Ihre Analyse und die {{count}} Trainingskarten daraus werden mit gelöscht.',
     deleteError: 'Die Partie konnte nicht gelöscht werden.',
+    variation: {
+      remove: 'Ab hier löschen',
+      up: 'Variante nach oben',
+      saveError: 'Deine Varianten konnten nicht gespeichert werden.',
+    },
     repertoire: {
       youPlayed: 'Du hattest:',
       side: { white: 'Weiß', black: 'Schwarz', neither: 'Keine Seite' },

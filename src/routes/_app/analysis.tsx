@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { EvalBar } from '@/features/analysis/eval-bar'
 import type { GraphPoint } from '@/features/analysis/eval-graph'
-import { moveNumber, ROOT } from '@/features/analysis/game-tree'
+import { exportMoves, moveNumber, ROOT } from '@/features/analysis/game-tree'
 import { MoveList } from '@/features/analysis/move-list'
 import { MARK_GLYPH, markMoves, summarize, type Mark } from '@/features/analysis/review'
 import { StepButtons } from '@/features/analysis/step-buttons'
@@ -13,10 +13,10 @@ import { useGame } from '@/features/analysis/use-game'
 import { useReview } from '@/features/analysis/use-review'
 import { useTreeKeys } from '@/features/analysis/use-tree-keys'
 import { Board, type Arrow } from '@/features/board/board'
-import { lineToSan, type Color } from '@/features/board/position'
+import { INITIAL_FEN, lineToSan, writePgn, type Color } from '@/features/board/position'
 import { formatScore, scoreForWhite } from '@/features/engine/uci'
 import { useAnalysis } from '@/features/engine/use-analysis'
-import { useDeleteGame, useSetMyColor, useStoredGame } from '@/features/games/games-api'
+import { useDeleteGame, useSaveVariations, useSetMyColor, useStoredGame } from '@/features/games/games-api'
 import { colorByName, parseNames, readPlayerNames } from '@/features/games/my-color'
 import { useRepertoireBook } from '@/features/repertoire/repertoire-api'
 import { checkRepertoire, type GameStep } from '@/features/repertoire/repertoire-check'
@@ -75,11 +75,15 @@ function Analysis() {
   const stored = useStoredGame(gameId)
   const storedGame = stored.data
   const { load } = game
+  // Once per game: a change to what is stored about it, such as your side, must not put the
+  // board back to the start. The game opens with the variations added to it, if it has any.
+  const storedId = storedGame?.id
   useEffect(() => {
-    if (storedGame) load(storedGame.pgn, storedGame.id)
+    if (!storedGame) return
+    if (storedGame.own_pgn === null || !load(storedGame.own_pgn, storedGame.id).ok) load(storedGame.pgn, storedGame.id)
     // `load` only dispatches; it is a new function on every render but always does the same.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storedGame])
+  }, [storedId])
   // A position handed over by another page, such as a submitted exercise of the book course.
   useEffect(() => {
     if (openFen) load(openFen)
@@ -151,6 +155,20 @@ function Analysis() {
 
   // A marked move of a library game can become a review card.
   const cardRefs = useGameCardRefs(game.sourceId)
+
+  // Every change to the tree of a library game is kept with the game.
+  const saveVariations = useSaveVariations()
+  const { mutate: keepVariations } = saveVariations
+  const { edits } = game
+  useEffect(() => {
+    if (edits === 0 || !game.sourceId) return
+    const start = tree.nodes[ROOT]
+    const headers: Record<string, string> = { White: white ?? '?', Black: black ?? '?', Result: result ?? '*' }
+    if (start.fen !== INITIAL_FEN) Object.assign(headers, { SetUp: '1', FEN: start.fen })
+    keepVariations({ gameId: game.sourceId, pgn: writePgn(headers, exportMoves(tree), start.comments) })
+    // Only a change to the tree saves; the names and the result belong to the game and do not change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edits])
 
   const deleteGame = useDeleteGame()
   const navigate = useNavigate()
@@ -276,6 +294,13 @@ function Analysis() {
             ) : null}
           </div>
           {deleteGame.isError ? <p role="alert" className="mt-2 text-sm text-destructive">{t('analysis.deleteError')}</p> : null}
+          {game.canRemove ? (
+            <div className="mt-2 flex flex-wrap gap-1" data-testid="variation-tools">
+              <Button variant="outline" size="sm" onClick={game.removeFromHere}>{t('analysis.variation.remove')}</Button>
+              <Button variant="outline" size="sm" disabled={!game.canPromote} onClick={game.promote}>{t('analysis.variation.up')}</Button>
+            </div>
+          ) : null}
+          {saveVariations.isError ? <p role="alert" className="mt-2 text-sm text-destructive">{t('analysis.variation.saveError')}</p> : null}
         </section>
 
         {hasMoves ? (
