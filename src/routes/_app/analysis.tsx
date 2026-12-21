@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { lazy, Suspense, type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -15,7 +15,7 @@ import { Board, type Arrow } from '@/features/board/board'
 import { lineToSan, type Color } from '@/features/board/position'
 import { formatScore, scoreForWhite } from '@/features/engine/uci'
 import { useAnalysis } from '@/features/engine/use-analysis'
-import { useSetMyColor, useStoredGame } from '@/features/games/games-api'
+import { useDeleteGame, useSetMyColor, useStoredGame } from '@/features/games/games-api'
 import { colorByName, parseNames, readPlayerNames } from '@/features/games/my-color'
 import { useRepertoireBook } from '@/features/repertoire/repertoire-api'
 import { checkRepertoire, type GameStep } from '@/features/repertoire/repertoire-check'
@@ -149,6 +149,17 @@ function Analysis() {
 
   // A marked move of a library game can become a review card.
   const cardRefs = useGameCardRefs(game.sourceId)
+
+  const deleteGame = useDeleteGame()
+  const navigate = useNavigate()
+  function onDeleteGame() {
+    if (!libraryGame) return
+    const players = `${libraryGame.white ?? '?'} – ${libraryGame.black ?? '?'}`
+    const cards = cardRefs.data?.size ?? 0
+    const question = cards > 0 ? t('analysis.confirmDeleteCards', { players, count: cards }) : t('analysis.confirmDelete', { players })
+    if (!window.confirm(question)) return
+    deleteGame.mutate(libraryGame.id, { onSuccess: () => void navigate({ to: '/games' }) })
+  }
   const addCard = useCreateCards('game')
   const cursorIndex = mainline.indexOf(cursor)
   const cursorMark = reviewed?.marks.get(cursor)
@@ -254,12 +265,18 @@ function Analysis() {
               ) : null}
             </div>
           ) : null}
-          <div className="mt-3 flex gap-1">
+          <div className="mt-3 flex flex-wrap items-center gap-1">
             <Button variant="outline" size="sm" aria-label={t('analysis.first')} disabled={atStart} onClick={() => step('first')}>«</Button>
             <Button variant="outline" size="sm" aria-label={t('analysis.previous')} disabled={atStart} onClick={() => step('previous')}>‹</Button>
             <Button variant="outline" size="sm" aria-label={t('analysis.next')} disabled={atEnd} onClick={() => step('next')}>›</Button>
             <Button variant="outline" size="sm" aria-label={t('analysis.last')} disabled={atEnd} onClick={() => step('last')}>»</Button>
+            {libraryGame ? (
+              <Button variant="outline" size="sm" className="ml-auto" disabled={deleteGame.isPending} onClick={onDeleteGame}>
+                {t('analysis.deleteGame')}
+              </Button>
+            ) : null}
           </div>
+          {deleteGame.isError ? <p role="alert" className="mt-2 text-sm text-destructive">{t('analysis.deleteError')}</p> : null}
         </section>
 
         {hasMoves ? (

@@ -73,6 +73,11 @@ export const de: Translation = {
     invalidInput: 'Das ist weder eine legale Stellung (FEN) noch eine Partie (PGN).',
     illegalMove: 'Zug {{number}} ({{san}}) ist in dieser Partie nicht legal.',
     gameNotFound: 'Diese Partie konnte nicht geöffnet werden.',
+    deleteGame: 'Partie löschen',
+    confirmDelete: 'Die Partie {{players}} aus deiner Bibliothek löschen? Ihre Analyse wird mit gelöscht.',
+    confirmDeleteCards_one: 'Die Partie {{players}} aus deiner Bibliothek löschen? Ihre Analyse und die {{count}} Trainingskarte daraus werden mit gelöscht.',
+    confirmDeleteCards_other: 'Die Partie {{players}} aus deiner Bibliothek löschen? Ihre Analyse und die {{count}} Trainingskarten daraus werden mit gelöscht.',
+    deleteError: 'Die Partie konnte nicht gelöscht werden.',
     repertoire: {
       youPlayed: 'Du hattest:',
       side: { white: 'Weiß', black: 'Schwarz', neither: 'Keine Seite' },

@@ -71,6 +71,11 @@ export const en = {
     invalidInput: 'This is neither a legal position (FEN) nor a game (PGN).',
     illegalMove: 'Move {{number}} ({{san}}) is not legal in this game.',
     gameNotFound: 'This game could not be opened.',
+    deleteGame: 'Delete game',
+    confirmDelete: 'Delete the game {{players}} from your library? Its review is deleted with it.',
+    confirmDeleteCards_one: 'Delete the game {{players}} from your library? Its review and the {{count}} training card made from it are deleted with it.',
+    confirmDeleteCards_other: 'Delete the game {{players}} from your library? Its review and the {{count}} training cards made from it are deleted with it.',
+    deleteError: 'The game could not be deleted.',
     repertoire: {
       youPlayed: 'You played:',
       side: { white: 'White', black: 'Black', neither: 'Neither' },

@@ -54,6 +54,20 @@ const CORS = {
 /** Query parameters that are not filters on a column. */
 const RESERVED = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'])
 
+/**
+ * What the database removes along with a row, as the migrations say it ("on delete cascade"):
+ * for each table, the tables whose rows point at it and the column they point with.
+ */
+const DEPENDENTS: Record<string, [table: string, column: string][]> = {
+  games: [['game_analyses', 'game_id'], ['cards', 'game_id']],
+  cards: [['review_logs', 'card_id']],
+  repertoires: [['repertoire_moves', 'repertoire_id']],
+  repertoire_moves: [['repertoire_moves', 'parent_id']],
+  courses: [['chapters', 'course_id']],
+  chapters: [['exercises', 'chapter_id']],
+  exercises: [['attempts', 'exercise_id']],
+}
+
 class Unsupported extends Error {}
 
 export class FakeSupabase {
@@ -83,6 +97,16 @@ export class FakeSupabase {
   /** Answers every request of the context to the Supabase address. */
   async attach(context: BrowserContext): Promise<void> {
     await context.route(`${SUPABASE_URL}/**`, (route) => this.answer(route))
+  }
+
+  /** Removes rows and, as the database does, the rows that hang on them. */
+  private remove(table: string, gone: Row[]): void {
+    if (gone.length === 0) return
+    this.tables.set(table, this.rows(table).filter((row) => !gone.includes(row)))
+    const ids = new Set(gone.map((row) => row.id))
+    for (const [dependent, column] of DEPENDENTS[table] ?? []) {
+      this.remove(dependent, this.rows(dependent).filter((row) => ids.has(row[column])))
+    }
   }
 
   private complete(row: Row): Row {
@@ -170,7 +194,7 @@ export class FakeSupabase {
 
     if (method === 'DELETE') {
       const hit = all.filter(matches)
-      this.tables.set(table, all.filter((row) => !hit.includes(row)))
+      this.remove(table, hit)
       return written(hit, 200)
     }
 

@@ -1,4 +1,4 @@
-import { expect, test } from './test.ts'
+import { card, expect, test } from './test.ts'
 
 // Two made-up games; the names belong to nobody.
 const PGN = `[Event "Club evening"]
@@ -80,4 +80,49 @@ test('a game with an illegal move is named and left out', async ({ page, db }) =
   await page.getByRole('button', { name: 'Import', exact: true }).click()
   await expect(page.getByTestId('import-outcome')).toHaveText('Game 1 (Anna Example – Ben Sample): move 2 (Ke3) is not legal.')
   expect(db.rows('games')).toHaveLength(0)
+})
+
+test('a game is deleted from the library together with its review and its cards', async ({ page, db }) => {
+  const [game, other] = db.seed('games', [
+    { pgn: '[White "Anna Example"]\n[Black "Ben Sample"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0', white: 'Anna Example', black: 'Ben Sample', result: '1-0', played_at: '2026-03-14', eco: null, headers: {}, my_color: null },
+    { pgn: '[White "Cara Sample"]\n[Black "Anna Example"]\n\n1. d4 d5 *', white: 'Cara Sample', black: 'Anna Example', result: '*', played_at: '2026-03-21', eco: null, headers: {}, my_color: null },
+  ])
+  db.seed('game_analyses', [{ game_id: game.id, engine: 'test', depth: 1, evals: [], summary: null }])
+  const [mistake] = db.seed('cards', [
+    card('game', new Date(), { game_id: game.id }),
+    card('game', new Date(), { game_id: other.id }),
+    card('repertoire', new Date()),
+  ])
+  db.seed('review_logs', [{ card_id: mistake.id, rating: 3, reviewed_at: new Date().toISOString(), elapsed_days: 0 }])
+
+  await page.goto(`/analysis?game=${game.id}`)
+  await expect(page.getByTestId('players')).toHaveText('Anna Example – Ben Sample')
+  const remove = page.getByRole('button', { name: 'Delete game' })
+  expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
+
+  // Saying no to the question keeps the game.
+  let question = ''
+  page.once('dialog', (dialog) => {
+    question = dialog.message()
+    void dialog.dismiss()
+  })
+  await remove.click()
+  expect(question).toBe('Delete the game Anna Example – Ben Sample from your library? Its review and the 1 training card made from it are deleted with it.')
+  expect(db.rows('games')).toHaveLength(2)
+
+  page.once('dialog', (dialog) => void dialog.accept())
+  await remove.click()
+  await expect(page).toHaveURL(/\/games$/)
+  await expect(page.getByText('1 game', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('game-rows').getByRole('row')).toHaveText(/Cara Sample – Anna Example/)
+  expect(db.rows('games').map((row) => row.id)).toEqual([other.id])
+  expect(db.rows('game_analyses')).toHaveLength(0)
+  expect(db.rows('cards')).toHaveLength(2)
+  expect(db.rows('review_logs')).toHaveLength(0)
+})
+
+test('a position that is not from the library has no delete button', async ({ page }) => {
+  await page.goto('/analysis')
+  await expect(page.getByRole('button', { name: 'Flip board' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete game' })).toHaveCount(0)
 })

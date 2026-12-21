@@ -149,6 +149,27 @@ export function useSaveAnalysis() {
   })
 }
 
+/**
+ * Removes a game from the library. The database removes what hangs on it: its review, and the
+ * review cards made from its mistakes with their history.
+ */
+export function useDeleteGame() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await requireSupabase().from('games').delete().eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: (_data, id) => {
+      queryClient.setQueryData<GameListItem[]>(['games'], (list) => list?.filter((game) => game.id !== id))
+      // Null rather than removed: a viewer still showing the game does not ask for it again.
+      queryClient.setQueryData<StoredGame | null>(['games', id], null)
+      // The cards made from the game are gone with it.
+      return queryClient.invalidateQueries({ queryKey: ['cards'] })
+    },
+  })
+}
+
 /** Records which side of a game was yours; null when it was neither or is unknown. */
 export function useSetMyColor() {
   const queryClient = useQueryClient()
