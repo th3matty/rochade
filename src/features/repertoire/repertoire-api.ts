@@ -81,6 +81,36 @@ export function useDeleteRepertoire() {
   })
 }
 
+/** How many moves a repertoire has. */
+export async function countRepertoireMoves(repertoireId: string): Promise<number> {
+  const { count, error } = await requireSupabase().from('repertoire_moves').select('id', { count: 'exact', head: true }).eq('repertoire_id', repertoireId)
+  if (error) throw error
+  return count ?? 0
+}
+
+/**
+ * Joins one repertoire into another of the same colour and deletes it. The database does it in
+ * one step (see the migration that adds merge_repertoire): moves the target lacks move over with
+ * their review cards, moves both have stay the target's. Resolves to how many moves moved over.
+ */
+export function useMergeRepertoire() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ source, target }: { source: string; target: string }) => {
+      const { data, error } = await requireSupabase().rpc('merge_repertoire', { source, target })
+      if (error) throw error
+      return data as number
+    },
+    onSuccess: (_moved, { source }) => {
+      queryClient.setQueryData<Repertoire[]>(['repertoires'], (list) => list?.filter((item) => item.id !== source))
+      queryClient.removeQueries({ queryKey: ['repertoires', source] })
+      // The target has new moves, and cards point at other moves than before.
+      void queryClient.invalidateQueries({ queryKey: ['repertoires'] })
+      void queryClient.invalidateQueries({ queryKey: ['cards'] })
+    },
+  })
+}
+
 /**
  * Writes to the moves of a repertoire run one after the other. A move is shown before it is
  * saved, so the next write may already build on it: a move played from it, a comment, a deletion.

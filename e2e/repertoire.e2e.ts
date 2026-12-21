@@ -93,3 +93,86 @@ test('lines come into a repertoire from a file and go out through the clipboard'
   await expect(page.getByTestId('pgn-outcome')).toHaveText('Nothing new: all these moves are already in the repertoire.')
   expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
 })
+
+test('a repertoire is merged into another of the same colour', async ({ page, db }) => {
+  const [first, second] = db.seed('repertoires', [
+    { color: 'white', name: 'Italian A', created_at: '2026-01-01T00:00:00Z' },
+    { color: 'white', name: 'Italian B', created_at: '2026-01-02T00:00:00Z' },
+    { color: 'black', name: 'Sicilian', created_at: '2026-01-03T00:00:00Z' },
+  ])
+  const UCI: Record<string, string> = { e4: 'e2e4', e5: 'e7e5', Nf3: 'g1f3', Bc4: 'f1c4' }
+  const line = (repertoire: Record<string, unknown>, sans: string[], at: number) => {
+    let parent: unknown = null
+    return sans.map((san, index) => {
+      const [row] = db.seed('repertoire_moves', [{ repertoire_id: repertoire.id, parent_id: parent, san, uci: UCI[san], from_epd: '', to_epd: '', created_at: `2026-02-0${at}T00:00:0${index}Z` }])
+      parent = row.id
+      return row
+    })
+  }
+  line(first, ['e4', 'e5', 'Nf3'], 1)
+  line(second, ['e4', 'e5', 'Bc4'], 2)
+
+  // What the database function does, in short: moves the target lacks move over, the source goes.
+  db.rpc('merge_repertoire', ({ source, target }) => {
+    let moved = 0
+    const place = (parent: unknown, into: unknown) => {
+      for (const row of db.rows('repertoire_moves').filter((item) => item.repertoire_id === source && item.parent_id === parent)) {
+        const twin = db.rows('repertoire_moves').find((item) => item.repertoire_id === target && item.parent_id === into && item.san === row.san)
+        if (!twin) moved += 1
+        place(row.id, twin ? twin.id : row.id)
+        if (!twin) Object.assign(row, { repertoire_id: target, parent_id: into, sort: 1 })
+      }
+    }
+    place(null, null)
+    db.replace('repertoire_moves', db.rows('repertoire_moves').filter((row) => row.repertoire_id !== source))
+    db.replace('repertoires', db.rows('repertoires').filter((row) => row.id !== source))
+    return moved
+  })
+
+  await page.goto('/repertoire')
+  const white = page.getByTestId('repertoires-white')
+  // A repertoire with no other of its colour has nothing to merge into.
+  await expect(page.getByTestId('repertoires-black').getByRole('button', { name: 'Merge…' })).toHaveCount(0)
+
+  await white.getByRole('listitem').filter({ hasText: 'Italian A' }).getByRole('button', { name: 'Merge…' }).click()
+  await expect(white.getByRole('combobox')).toHaveValue(second.id as string)
+  await expect(white.getByRole('combobox').getByRole('option')).toHaveText(['Italian B'])
+  expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
+
+  // Saying no to the question changes nothing.
+  let question = ''
+  page.once('dialog', (dialog) => {
+    question = dialog.message()
+    void dialog.dismiss()
+  })
+  await white.getByRole('button', { name: 'Merge', exact: true }).click()
+  await expect.poll(() => question).toContain('Merge the 3 moves of "Italian A" into "Italian B"?')
+  expect(db.rows('repertoires')).toHaveLength(3)
+
+  page.once('dialog', (dialog) => void dialog.accept())
+  await white.getByRole('button', { name: 'Merge', exact: true }).click()
+  await expect(page.getByTestId('merge-outcome')).toHaveText('Merged into "Italian B": 1 of 3 moves were new, the others were already there.')
+  await expect(white.getByRole('listitem')).toHaveCount(1)
+  await expect(white.getByRole('listitem')).toContainText('Italian B')
+
+  // The merged repertoire shows both lines.
+  await white.getByRole('link', { name: 'Italian B' }).click()
+  const moves = page.getByTestId('moves')
+  await expect(moves.getByRole('button', { name: 'Bc4' })).toBeVisible()
+  await expect(moves.getByTestId('variation')).toContainText('Nf3')
+})
+
+test('a merge the database refuses says so and leaves both repertoires', async ({ page, db }) => {
+  db.seed('repertoires', [
+    { color: 'white', name: 'Italian A', created_at: '2026-01-01T00:00:00Z' },
+    { color: 'white', name: 'Italian B', created_at: '2026-01-02T00:00:00Z' },
+  ])
+  await page.goto('/repertoire')
+  // The test has not said what the function does: the stand-in answers with an error, as a database without the migration would.
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.getByRole('listitem').filter({ hasText: 'Italian A' }).getByRole('button', { name: 'Merge…' }).click()
+  await page.getByRole('button', { name: 'Merge', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('The repertoires could not be merged. Nothing was changed.')
+  expect(db.rows('repertoires')).toHaveLength(2)
+  db.unhandled.length = 0
+})

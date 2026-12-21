@@ -5,8 +5,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Color } from '@/features/board/position'
 import {
+  countRepertoireMoves,
   useCreateRepertoire,
   useDeleteRepertoire,
+  useMergeRepertoire,
   useRenameRepertoire,
   useRepertoires,
   type Repertoire,
@@ -20,6 +22,8 @@ function Repertoires() {
   const create = useCreateRepertoire()
   const [name, setName] = useState('')
   const [color, setColor] = useState<Color>('white')
+  /** What the last merge did, to say so once the merged repertoire has left the list. */
+  const [merged, setMerged] = useState<{ target: string; moved: number; total: number } | null>(null)
 
   function onCreate(event: FormEvent) {
     event.preventDefault()
@@ -65,6 +69,11 @@ function Repertoires() {
           {t('repertoire.loadError')} <span className="text-xs">({repertoires.error.message})</span>
         </p>
       ) : null}
+      {merged ? (
+        <p role="status" className="text-sm" data-testid="merge-outcome">
+          {t('repertoire.merged', merged)}
+        </p>
+      ) : null}
       {repertoires.data ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {(['white', 'black'] as const).map((side) => {
@@ -75,7 +84,7 @@ function Repertoires() {
                 {items.length === 0 ? <p className="text-sm text-muted-foreground">{t('repertoire.empty')}</p> : null}
                 <ul className="flex flex-col gap-1">
                   {items.map((item) => (
-                    <RepertoireItem key={item.id} repertoire={item} />
+                    <RepertoireItem key={item.id} repertoire={item} others={items.filter((other) => other.id !== item.id)} onMerged={setMerged} />
                   ))}
                 </ul>
               </section>
@@ -87,17 +96,67 @@ function Repertoires() {
   )
 }
 
-function RepertoireItem({ repertoire }: { repertoire: Repertoire }) {
+type ItemProps = {
+  repertoire: Repertoire
+  /** The other repertoires of the same colour: the ones this one can be merged into. */
+  others: Repertoire[]
+  onMerged: (outcome: { target: string; moved: number; total: number }) => void
+}
+
+function RepertoireItem({ repertoire, others, onMerged }: ItemProps) {
   const { t } = useTranslation()
   const rename = useRenameRepertoire()
   const remove = useDeleteRepertoire()
+  const merge = useMergeRepertoire()
   const [draft, setDraft] = useState<string | null>(null)
+  /** The repertoire chosen to merge into; null while the choice is not open. */
+  const [mergeInto, setMergeInto] = useState<string | null>(null)
+  const [countFailed, setCountFailed] = useState(false)
 
   function onRename(event: FormEvent) {
     event.preventDefault()
     const name = draft?.trim()
     if (!name || name === repertoire.name) return setDraft(null)
     rename.mutate({ id: repertoire.id, name }, { onSuccess: () => setDraft(null) })
+  }
+
+  async function onMerge(event: FormEvent) {
+    event.preventDefault()
+    const target = others.find((other) => other.id === mergeInto)
+    if (!target) return
+    setCountFailed(false)
+    let total: number
+    try {
+      total = await countRepertoireMoves(repertoire.id)
+    } catch {
+      return setCountFailed(true)
+    }
+    if (!window.confirm(t('repertoire.confirmMerge', { count: total, source: repertoire.name, target: target.name }))) return
+    merge.mutate({ source: repertoire.id, target: target.id }, { onSuccess: (moved) => onMerged({ target: target.name, moved, total }) })
+  }
+
+  if (mergeInto !== null) {
+    return (
+      <li>
+        <form onSubmit={(event) => void onMerge(event)} className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
+          <label className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <span>{t('repertoire.mergeInto', { name: repertoire.name })}</span>
+            <select
+              className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+              value={mergeInto}
+              onChange={(event) => setMergeInto(event.target.value)}
+            >
+              {others.map((other) => (
+                <option key={other.id} value={other.id}>{other.name}</option>
+              ))}
+            </select>
+          </label>
+          <Button type="submit" size="sm" disabled={merge.isPending}>{t('repertoire.mergeGo')}</Button>
+          <Button type="button" variant="outline" size="sm" disabled={merge.isPending} onClick={() => setMergeInto(null)}>{t('repertoire.cancel')}</Button>
+          {merge.isError || countFailed ? <p role="alert" className="w-full text-destructive">{t('repertoire.mergeError')}</p> : null}
+        </form>
+      </li>
+    )
   }
 
   if (draft !== null) {
@@ -119,11 +178,14 @@ function RepertoireItem({ repertoire }: { repertoire: Repertoire }) {
   }
 
   return (
-    <li className="flex items-center gap-2">
-      <Link to="/repertoire/$id" params={{ id: repertoire.id }} className="flex-1 truncate rounded px-1 py-1 text-sm hover:bg-muted">
+    <li className="flex flex-wrap items-center gap-2">
+      <Link to="/repertoire/$id" params={{ id: repertoire.id }} className="min-w-24 flex-1 truncate rounded px-1 py-1 text-sm hover:bg-muted">
         {repertoire.name}
       </Link>
       <Button variant="outline" size="sm" onClick={() => setDraft(repertoire.name)}>{t('repertoire.rename')}</Button>
+      {others.length > 0 ? (
+        <Button variant="outline" size="sm" onClick={() => setMergeInto(others[0].id)}>{t('repertoire.merge')}</Button>
+      ) : null}
       <Button
         variant="outline"
         size="sm"

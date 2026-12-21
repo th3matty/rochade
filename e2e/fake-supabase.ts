@@ -87,6 +87,21 @@ export class FakeSupabase {
   /** While true, every write is refused with a server error. */
   failWrites = false
 
+  private readonly functions = new Map<string, (args: Row) => unknown>()
+
+  /**
+   * Stands in for a database function the app calls. The test says what it does to the tables;
+   * whether the real function is right is for a test against a real database.
+   */
+  rpc(name: string, run: (args: Row) => unknown): void {
+    this.functions.set(name, run)
+  }
+
+  /** Replaces the rows of a table. */
+  replace(table: string, rows: Row[]): void {
+    this.tables.set(table, rows)
+  }
+
   /** The rows of a table as they stand; a test reads them to see what the app wrote. */
   rows(table: string): Row[] {
     let rows = this.tables.get(table)
@@ -147,7 +162,12 @@ export class FakeSupabase {
 
   private async rest(route: Route, request: Request, url: URL): Promise<void> {
     const table = decodeURIComponent(url.pathname.slice('/rest/v1/'.length))
-    if (table.includes('/')) throw new Unsupported('only tables are known, no functions')
+    if (table.startsWith('rpc/')) {
+      const run = this.functions.get(table.slice('rpc/'.length))
+      if (!run) throw new Unsupported(`the test has not said what the function ${table.slice('rpc/'.length)} does`)
+      return json(route, 200, run((request.postDataJSON() ?? {}) as Row) ?? null)
+    }
+    if (table.includes('/')) throw new Unsupported('only tables and functions are known')
     const method = request.method()
     const prefer = request.headers().prefer ?? ''
     const single = (request.headers().accept ?? '').includes('application/vnd.pgrst.object+json')
