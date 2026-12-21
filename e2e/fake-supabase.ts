@@ -60,6 +60,8 @@ export class FakeSupabase {
   private readonly tables = new Map<string, Row[]>()
   /** Requests the stand-in could not answer, as "METHOD url: reason". */
   readonly unhandled: string[] = []
+  /** While true, every request fails as it does without a connection. */
+  offline = false
 
   /** The rows of a table as they stand; a test reads them to see what the app wrote. */
   rows(table: string): Row[] {
@@ -90,6 +92,7 @@ export class FakeSupabase {
   private async answer(route: Route): Promise<void> {
     const request = route.request()
     const url = new URL(request.url())
+    if (this.offline) return route.abort('internetdisconnected')
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
     try {
       if (url.pathname.startsWith('/rest/v1/')) return await this.rest(route, request, url)

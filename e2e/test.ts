@@ -1,4 +1,4 @@
-import { test as base, expect } from '@playwright/test'
+import { test as base, expect, type Page } from '@playwright/test'
 import { FakeSupabase, SESSION_KEY, session } from './fake-supabase.ts'
 
 /**
@@ -43,4 +43,45 @@ export function card(kind: 'repertoire' | 'exercise' | 'game', due: Date, fields
     last_review: null,
     ...fields,
   }
+}
+
+/**
+ * Plays a move on the board by clicking its two squares, e.g. `move(page, 'e2', 'e4')`.
+ * `bottom` is the side at the bottom of the board.
+ */
+export async function move(page: Page, from: string, to: string, bottom: 'white' | 'black' = 'white'): Promise<void> {
+  const board = page.locator('cg-board')
+  const box = await board.boundingBox()
+  if (!box) throw new Error('There is no board on the page')
+  const click = (square: string) => {
+    const file = square.charCodeAt(0) - 'a'.charCodeAt(0)
+    const rank = Number(square[1]) - 1
+    const column = bottom === 'white' ? file : 7 - file
+    const row = bottom === 'white' ? 7 - rank : rank
+    return page.mouse.click(box.x + ((column + 0.5) * box.width) / 8, box.y + ((row + 0.5) * box.height) / 8)
+  }
+  // A page may show a position a moment before its pieces can be moved. The marks on the squares
+  // a piece can go to tell that the board took the first click; until then it is tried again.
+  const targets = board.locator('square.move-dest')
+  // The board redraws a frame after a move; until then the marks of the move before are still there.
+  await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))')
+  await expect(async () => {
+    await click(from)
+    await expect(targets).not.toHaveCount(0, { timeout: 300 })
+  }).toPass()
+  await click(to)
+}
+
+/**
+ * Takes the connection away or gives it back: the Supabase stand-in stops answering and the
+ * browser says it is offline. The headless browser keeps `navigator.onLine` true whatever
+ * happens, so the value is replaced. The app's own files stay reachable, as they are for an
+ * installed app.
+ */
+export async function setOffline(page: Page, db: FakeSupabase, offline: boolean): Promise<void> {
+  db.offline = offline
+  await page.evaluate(`{
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => ${!offline} })
+    window.dispatchEvent(new Event('${offline ? 'offline' : 'online'}'))
+  }`)
 }

@@ -1,0 +1,87 @@
+import { card, expect, move, setOffline, test } from './test.ts'
+import { USER } from './fake-supabase.ts'
+
+const HOUR = 3_600_000
+const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1'
+/** The ratings as the scheduler stores them. */
+const AGAIN = 1
+const GOOD = 3
+
+test('a known and a missed card are rescheduled and their reviews reach the server', async ({ page, db }) => {
+  const now = Date.now()
+  const [first, second] = db.seed('cards', [
+    card('repertoire', new Date(now - 2 * HOUR)),
+    card('exercise', new Date(now - HOUR), { fen: AFTER_E4, answer: 'e5' }),
+    card('game', new Date(now + 30 * 24 * HOUR)),
+  ])
+
+  await page.goto('/train')
+  const panel = page.getByTestId('train')
+  await expect(panel).toContainText('2 cards left')
+  await expect(panel.getByRole('status')).toHaveText('White to move: play your repertoire move.')
+
+  // The first card is known.
+  await move(page, 'e2', 'e4')
+  await expect(panel.getByRole('status')).toHaveText('Correct.')
+
+  // The second is missed: the answer is shown and has to be played.
+  await expect(panel.getByRole('status')).toHaveText('Black to move: play the first move of the solution.')
+  await move(page, 'd7', 'd5', 'black')
+  await expect(panel.getByRole('alert')).toHaveText('Not this one. The solution starts with e5: play it.')
+  await move(page, 'e7', 'e5', 'black')
+  await expect(panel.getByRole('status')).toHaveText('Correct.')
+
+  // A missed card comes back once more before the session ends; that answer does not count again.
+  await expect(panel).toContainText('1 card left')
+  await expect(panel.getByRole('status')).toHaveText('Black to move: play the first move of the solution.')
+  await move(page, 'e7', 'e5', 'black')
+
+  const done = page.getByTestId('train-done')
+  await expect(done).toContainText('Done: 2 cards reviewed.')
+  await expect(done).toContainText('1 known, 1 missed.')
+  await expect(page.getByTestId('train-waiting')).toHaveCount(0)
+
+  await expect.poll(() => db.rows('review_logs').map((log) => [log.card_id, log.rating])).toEqual([
+    [first.id, GOOD],
+    [second.id, AGAIN],
+  ])
+  expect(first.reps).toBe(1)
+  expect(new Date(first.due as string).getTime()).toBeGreaterThan(now)
+  expect(second.reps).toBe(1)
+  expect(await page.evaluate(`localStorage.getItem('rochade.outbox.${USER.id}')`)).toBe('[]')
+
+  // The third card is not due and was left alone.
+  await page.goto('/train')
+  await expect(page.getByTestId('train-done')).toBeVisible()
+  expect(db.rows('review_logs')).toHaveLength(2)
+})
+
+test('without a connection a review waits on the device and is sent when the connection is back', async ({ page, db }) => {
+  const [only] = db.seed('cards', [card('repertoire', new Date(Date.now() - HOUR))])
+
+  // A visit with a connection leaves a copy of the cards on the device.
+  await page.goto('/')
+  await expect(page.getByTestId('due')).toContainText('1 card is due.')
+
+  await setOffline(page, db, true)
+  await page.getByTestId('due').getByRole('link', { name: 'Train' }).click()
+  await expect(page.getByTestId('train-offline')).toBeVisible()
+  await move(page, 'e2', 'e4')
+
+  await expect(page.getByTestId('train-done')).toContainText('Done: 1 card reviewed.')
+  await expect(page.getByTestId('train-waiting')).toHaveText('1 review waits on this device to be sent.')
+  expect(db.rows('review_logs')).toHaveLength(0)
+  expect(only.reps).toBe(0)
+
+  await setOffline(page, db, false)
+  await expect(page.getByTestId('train-waiting')).toHaveCount(0)
+  expect(db.rows('review_logs').map((log) => [log.card_id, log.rating])).toEqual([[only.id, GOOD]])
+  expect(only.reps).toBe(1)
+})
+
+test('the board fits the narrow window', async ({ page, db }) => {
+  db.seed('cards', [card('repertoire', new Date(Date.now() - HOUR))])
+  await page.goto('/train')
+  await expect(page.locator('cg-board')).toBeVisible()
+  expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
+})
