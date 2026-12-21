@@ -414,7 +414,7 @@ export const de: Translation = {
     },
     names: {
       title: 'Deine Spielernamen',
-      intro: 'Die Namen, unter denen du spielst, durch Kommas getrennt. Importierte Partien erkennen daran, welche Seite du hattest; sie bleiben in diesem Browser.',
+      intro: 'Die Namen, unter denen du spielst, durch Kommas getrennt. Importierte Partien erkennen daran, welche Seite du hattest. Sie werden mit deinem Konto gespeichert.',
       placeholder: 'z. B. Anna Schmidt, anna_chess',
     },
     engine: {

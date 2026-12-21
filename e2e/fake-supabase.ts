@@ -71,7 +71,8 @@ const DEPENDENTS: Record<string, [table: string, column: string][]> = {
 class Unsupported extends Error {}
 
 export class FakeSupabase {
-  private readonly tables = new Map<string, Row[]>()
+  // Every account has a profile; the database makes it when the account is created.
+  private readonly tables = new Map<string, Row[]>([['profiles', [{ id: USER.id, display_name: null, locale: 'de', player_names: '' }]]])
   /** Requests the stand-in could not answer, as "METHOD url: reason". */
   readonly unhandled: string[] = []
   /** While true, every request fails as it does without a connection. */

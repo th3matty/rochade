@@ -6,9 +6,14 @@ import { FakeSupabase, SESSION_KEY, session } from './fake-supabase.ts'
  * Supabase stand-in, empty until the test seeds it. A request the stand-in cannot answer fails
  * the test.
  */
+/** What a browser holds that is signed in and has nothing else stored. */
+export function signedIn(baseURL: string) {
+  return { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: SESSION_KEY, value: JSON.stringify(session()) }] }] }
+}
+
 export const test = base.extend<{ db: FakeSupabase }>({
   storageState: async ({ baseURL }, provide) => {
-    await provide({ cookies: [], origins: [{ origin: baseURL!, localStorage: [{ name: SESSION_KEY, value: JSON.stringify(session()) }] }] })
+    await provide(signedIn(baseURL!))
   },
   db: [
     async ({ context }, provide) => {

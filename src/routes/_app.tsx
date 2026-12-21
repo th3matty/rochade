@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitch } from '@/components/language-switch'
 import { Button } from '@/components/ui/button'
+import { useAccountSync } from '@/features/account/account-sync'
 import { useAuth } from '@/features/auth/auth-context'
 import { useOutboxSync } from '@/features/training/cards-api'
 import { storedUserId } from '@/features/training/offline-cards'
@@ -50,6 +51,7 @@ function AppLayout() {
   useOutboxSync()
   const navigate = useNavigate()
   const { session, loading } = useAuth()
+  useAccountSync(session?.user.id)
 
   // Covers sign-out in another tab and expired sessions.
   useEffect(() => {

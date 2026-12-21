@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAccountVersion } from '@/features/account/account-sync'
 import { useAuth } from '@/features/auth/auth-context'
 import { useCourseMaps } from '@/features/course/course-api'
 import { lessonRead, lessonStorageKey } from '@/features/course/lesson'
@@ -17,10 +17,10 @@ function Home() {
   const { session } = useAuth()
   const due = useDueByKind()
   const maps = useCourseMaps()
-  const plans = useMemo(
-    () => (maps.data ?? []).filter((map) => map.chapters.length > 0).map((map) => coursePlan(map, (id) => lessonRead(localStorage.getItem(lessonStorageKey(id))))),
-    [maps.data],
-  )
+  // Lesson progress arriving from the account changes what the book asks for next: the page
+  // draws again then, and the plan is worked out afresh each time from what the browser holds.
+  useAccountVersion()
+  const plans = (maps.data ?? []).filter((map) => map.chapters.length > 0).map((map) => coursePlan(map, (id) => lessonRead(localStorage.getItem(lessonStorageKey(id)))))
   const waiting = useOutboxCount()
   const total = due.data ? due.data.repertoire + due.data.exercise + due.data.game : 0
 

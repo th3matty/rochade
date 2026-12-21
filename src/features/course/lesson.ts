@@ -42,7 +42,14 @@ export function lessonSteps(sections: LessonSection[], diagrams: LessonDiagram[]
 }
 
 /** Where a lesson was left: the step, and the diagrams whose line has been shown. */
-export type LessonProgress = { step: number; shown: string[]; /** The last step has been reached at least once. */ done?: boolean }
+export type LessonProgress = {
+  step: number
+  shown: string[]
+  /** The last step has been reached at least once. */
+  done?: boolean
+  /** When this was last changed, as an ISO time. Decides between the copies of two devices. */
+  at?: string
+}
 
 const NO_PROGRESS: LessonProgress = { step: 0, shown: [] }
 
@@ -53,10 +60,37 @@ export function readProgress(stored: string | null, steps: number): LessonProgre
     const value = JSON.parse(stored) as Partial<LessonProgress> | null
     const step = typeof value?.step === 'number' && Number.isInteger(value.step) ? value.step : 0
     const shown = Array.isArray(value?.shown) ? value.shown.filter((id) => typeof id === 'string') : []
-    return { step: Math.min(Math.max(step, 0), Math.max(steps - 1, 0)), shown, ...(value?.done === true ? { done: true } : {}) }
+    return {
+      step: Math.min(Math.max(step, 0), Math.max(steps - 1, 0)),
+      shown,
+      ...(value?.done === true ? { done: true } : {}),
+      ...(typeof value?.at === 'string' ? { at: value.at } : {}),
+    }
   } catch {
     return NO_PROGRESS
   }
+}
+
+const time = (progress: LessonProgress) => (progress.at ? Date.parse(progress.at) || 0 : 0)
+
+/**
+ * One progress out of the copies of two devices. The step is where the lesson was left, so the
+ * copy changed last decides it. What has been shown or read to the end stays so on both.
+ */
+export function mergeProgress(a: LessonProgress, b: LessonProgress): LessonProgress {
+  const later = time(b) > time(a) ? b : a
+  return {
+    step: later.step,
+    shown: [...new Set([...a.shown, ...b.shown])],
+    ...(a.done || b.done ? { done: true } : {}),
+    ...(later.at ? { at: later.at } : {}),
+  }
+}
+
+/** Whether two copies say the same, whenever they were written. */
+export function sameProgress(a: LessonProgress, b: LessonProgress): boolean {
+  const shown = new Set(a.shown)
+  return a.step === b.step && (a.done === true) === (b.done === true) && shown.size === new Set(b.shown).size && b.shown.every((id) => shown.has(id))
 }
 
 /** Seconds as "4:07". */

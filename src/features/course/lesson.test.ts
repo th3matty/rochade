@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clock, lessonRead, lessonSteps, paragraphs, readProgress, type LessonDiagram } from './lesson'
+import { clock, lessonRead, lessonSteps, mergeProgress, paragraphs, readProgress, sameProgress, type LessonDiagram } from './lesson'
 
 function diagram(label: string, sort: number): LessonDiagram {
   return { id: `id-${label}`, label, sort, fen: '', solution_pgn: '', page: null, verified: false }
@@ -83,5 +83,42 @@ describe('clock and paragraphs', () => {
   it('splits notes at empty lines', () => {
     expect(paragraphs('What: a.\n\nWhy: b\nstill b.\n \n\nHow: c.')).toEqual(['What: a.', 'Why: b\nstill b.', 'How: c.'])
     expect(paragraphs('')).toEqual([])
+  })
+})
+
+describe('mergeProgress', () => {
+  const monday = '2026-12-14T10:00:00.000Z'
+  // The same moment later, written the way the database returns a time.
+  const tuesday = '2026-12-15T10:00:00+00:00'
+
+  it('takes the step of the copy that was changed last, whichever side it is on', () => {
+    expect(mergeProgress({ step: 5, shown: [], at: monday }, { step: 2, shown: [], at: tuesday }).step).toBe(2)
+    expect(mergeProgress({ step: 2, shown: [], at: tuesday }, { step: 5, shown: [], at: monday }).step).toBe(2)
+  })
+
+  it('keeps what either copy has shown or read to the end', () => {
+    const merged = mergeProgress({ step: 1, shown: ['a', 'b'], done: true, at: monday }, { step: 0, shown: ['b', 'c'], at: tuesday })
+    expect(merged).toEqual({ step: 0, shown: ['a', 'b', 'c'], done: true, at: tuesday })
+  })
+
+  it('lets a copy with a time decide over one from before times were kept', () => {
+    expect(mergeProgress({ step: 4, shown: [] }, { step: 1, shown: [], at: monday })).toEqual({ step: 1, shown: [], at: monday })
+    expect(mergeProgress({ step: 4, shown: [] }, { step: 1, shown: [] })).toEqual({ step: 4, shown: [] })
+  })
+})
+
+describe('sameProgress', () => {
+  it('compares step, end and shown diagrams, not their order or the time', () => {
+    expect(sameProgress({ step: 1, shown: ['a', 'b'], at: 'x' }, { step: 1, shown: ['b', 'a'], done: false })).toBe(true)
+    expect(sameProgress({ step: 1, shown: ['a'] }, { step: 2, shown: ['a'] })).toBe(false)
+    expect(sameProgress({ step: 1, shown: ['a'] }, { step: 1, shown: ['a'], done: true })).toBe(false)
+    expect(sameProgress({ step: 1, shown: ['a'] }, { step: 1, shown: ['a', 'b'] })).toBe(false)
+  })
+})
+
+describe('readProgress and the time of the last change', () => {
+  it('keeps the time', () => {
+    expect(readProgress('{"step":1,"shown":[],"at":"2026-12-14T10:00:00.000Z"}', 5).at).toBe('2026-12-14T10:00:00.000Z')
+    expect(readProgress('{"step":1,"shown":[],"at":7}', 5).at).toBeUndefined()
   })
 })

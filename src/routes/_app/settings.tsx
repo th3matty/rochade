@@ -13,18 +13,39 @@ import {
 } from '@/features/engine/engine-settings'
 import { needsIsolation, resolveBuild, type EngineChoice } from '@/features/engine/uci'
 import { Input } from '@/components/ui/input'
-import { readPlayerNames, storePlayerNames } from '@/features/games/my-color'
+import { savePlayerNames, useAccountVersion } from '@/features/account/account-sync'
+import { useAuth } from '@/features/auth/auth-context'
+import { readPlayerNames } from '@/features/games/my-color'
 import { setTheme, THEMES, useTheme } from '@/lib/theme'
 
 export const Route = createFileRoute('/_app/settings')({ component: Settings })
 
 const CHOICES: readonly EngineChoice[] = ['auto', 'lite-single', 'lite', 'full']
 
+/** The names as typed; they are kept in this browser at once and sent to the account. */
+function NamesInput() {
+  const { t } = useTranslation()
+  const userId = useAuth().session?.user.id
+  const [names, setNames] = useState(readPlayerNames)
+  return (
+    <Input
+      aria-label={t('settings.names.title')}
+      placeholder={t('settings.names.placeholder')}
+      value={names}
+      onChange={(event) => {
+        setNames(event.target.value)
+        savePlayerNames(userId, event.target.value)
+      }}
+    />
+  )
+}
+
 function Settings() {
   const { t } = useTranslation()
   const [choice, setChoice] = useState<EngineChoice>(readEngineChoice)
-  const [names, setNames] = useState(readPlayerNames)
   const theme = useTheme()
+  // Names arriving from the account replace what the field shows.
+  const synced = useAccountVersion()
   const [fullAvailable, setFullAvailable] = useState(fullBuildKnownAvailable)
   const isolated = window.crossOriginIsolated
   const cores = navigator.hardwareConcurrency || 1
@@ -104,15 +125,7 @@ function Settings() {
           <h2 className="text-sm font-medium">{t('settings.names.title')}</h2>
           <p className="text-sm text-muted-foreground">{t('settings.names.intro')}</p>
         </div>
-        <Input
-          aria-label={t('settings.names.title')}
-          placeholder={t('settings.names.placeholder')}
-          value={names}
-          onChange={(event) => {
-            setNames(event.target.value)
-            storePlayerNames(event.target.value)
-          }}
-        />
+        <NamesInput key={synced} />
       </section>
       <section className="flex flex-col gap-3 rounded-lg border p-4">
         <div>

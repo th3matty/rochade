@@ -2,6 +2,8 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { saveLessonProgress, useAccountVersion } from '@/features/account/account-sync'
+import { useAuth } from '@/features/auth/auth-context'
 import { addMove, emptyTree, ROOT, stepFrom, treeFromGame, type GameTree } from '@/features/analysis/game-tree'
 import { MoveList } from '@/features/analysis/move-list'
 import { StepButtons } from '@/features/analysis/step-buttons'
@@ -22,18 +24,21 @@ function Lesson() {
   const { t } = useTranslation()
   const { id } = Route.useParams()
   const lesson = useChapterLesson(id)
+  const synced = useAccountVersion()
 
   if (lesson.isPending) return <p className="text-sm text-muted-foreground">{t('lesson.loading')}</p>
   if (lesson.isError) return <p role="alert" className="text-sm text-destructive">{t('lesson.loadError')}</p>
   if (!lesson.data) return <p role="alert" className="text-sm text-destructive">{t('lesson.notFound')}</p>
-  return <LessonSteps key={id} id={id} lesson={lesson.data} />
+  // Progress that arrives from the account while the page is open is taken up by starting the steps afresh.
+  return <LessonSteps key={`${id} ${synced}`} id={id} lesson={lesson.data} />
 }
 
 function LessonSteps({ id, lesson }: { id: string; lesson: ChapterLesson }) {
   const { t } = useTranslation()
   const steps = useMemo(() => lessonSteps(lesson.chapter.lesson, lesson.diagrams), [lesson])
 
-  // Where the lesson was left is kept in this browser.
+  // Where the lesson was left is kept in this browser and in the account.
+  const userId = useAuth().session?.user.id
   const storageKey = lessonStorageKey(id)
   const [stored, setProgress] = useState<LessonProgress>(() => readProgress(localStorage.getItem(storageKey), steps.length))
   // A new import may have made the lesson shorter since.
@@ -41,8 +46,7 @@ function LessonSteps({ id, lesson }: { id: string; lesson: ChapterLesson }) {
   function save(next: LessonProgress) {
     // Reaching the last step once is what the Today page takes as "lesson read".
     const reached = next.step >= steps.length - 1 ? { ...next, done: true } : next
-    setProgress(reached)
-    localStorage.setItem(storageKey, JSON.stringify(reached))
+    setProgress(saveLessonProgress(userId, id, reached))
   }
 
   const { chapter } = lesson

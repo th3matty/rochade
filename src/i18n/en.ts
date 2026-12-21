@@ -412,7 +412,7 @@ export const en = {
     },
     names: {
       title: 'Your player names',
-      intro: 'The names you play under, separated by commas. Imported games use them to tell which side was yours; they are kept in this browser.',
+      intro: 'The names you play under, separated by commas. Imported games use them to tell which side was yours. They are saved with your account.',
       placeholder: 'e.g. Anna Schmidt, anna_chess',
     },
     engine: {
