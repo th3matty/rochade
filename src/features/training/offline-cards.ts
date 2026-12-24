@@ -7,7 +7,18 @@ import type { CardState, ReviewLog } from './scheduler'
  */
 
 /** What the copy needs of a card: its id, what it shows, and its schedule. */
-export type StoredCard = CardState & { id: string; kind: string; ref_id: string; fen: string; answer: string; lead_fen: string | null; lead_uci: string | null }
+export type StoredCard = CardState & { id: string; kind: string; ref_id: string; fen: string; answer: string; lead_fen: string | null; lead_uci: string | null } & CardOrigin
+
+/** Where a card from a game came from; kept with the copy so that training can say it without a connection. */
+export type CardOrigin = {
+  /** The move that was played instead of the answer. */
+  played?: string | null
+  /** The game in the library the card was made from. */
+  game_id?: string | null
+  online_game_id?: string | null
+  /** The fetched game the card was made from: its site, its page there, and when it was played. */
+  game?: { site: 'chesscom' | 'lichess'; url: string; at: string } | null
+}
 
 /** A review that has been made but not yet confirmed by the server. `id` becomes the id of the log entry, so sending it twice stores it once. */
 export type OutboxEntry = { id: string; card_id: string; state: CardState; log: ReviewLog }

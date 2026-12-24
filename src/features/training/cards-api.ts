@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useSyncExternalStore } from 'react'
 import { requireSupabase } from '@/lib/supabase'
-import { dueByKind, dueCards, nextDue, readOutbox, readStoredCards, storeCards, storedUserId, subscribeOutbox, withPending, writeOutbox, type OutboxEntry, type StoredCard } from './offline-cards'
+import { dueByKind, dueCards, nextDue, readOutbox, readStoredCards, storeCards, storedUserId, subscribeOutbox, withPending, writeOutbox, type CardOrigin, type OutboxEntry, type StoredCard } from './offline-cards'
 import { newCardState, review, type CardState, type Rating } from './scheduler'
 
 /** The cards and review_logs tables. */
@@ -20,7 +20,7 @@ export type Card = CardState & {
   /** The position before the opponent's last move, and that move in UCI. */
   lead_fen: string | null
   lead_uci: string | null
-}
+} & CardOrigin
 
 /**
  * `game_id` is set for a card made from a mistake in a library game, so the card goes when the
@@ -32,10 +32,14 @@ const CARD_COLUMNS =
   'id, kind, ref_id, fen, answer, lead_fen, lead_uci, due, stability, difficulty, scheduled_days, learning_steps, state, reps, lapses, last_review'
 /** The answers of a database that does not have a column yet: PostgREST's and Postgres' own. */
 const NO_COLUMN = new Set(['PGRST204', '42703'])
+/** Where a card from a game came from. */
+const ORIGIN_COLUMNS = 'played, game_id, online_game_id'
+/** False once the database has said that it does not have these columns. */
+let originKnown = true
 // Supabase returns at most 1000 rows per request by default.
 const PAGE = 1000
 /** More than one sitting needs; the rest is due again when the page is opened next. */
-const SESSION_SIZE = 200
+export const SESSION_SIZE = 200
 
 async function learnedRefs(): Promise<Set<string>> {
   const refs = new Set<string>()
@@ -130,14 +134,29 @@ async function refreshStoredCards(userId: string): Promise<StoredCard[] | null> 
   const until = new Date(Date.now() + OFFLINE_DAYS * 86_400_000).toISOString()
   const cards: StoredCard[] = []
   for (let from = 0; from < OFFLINE_LIMIT; from += PAGE) {
-    const { data, error } = await requireSupabase().from('cards').select(CARD_COLUMNS).lte('due', until).order('due').order('id').range(from, from + PAGE - 1)
+    const page = (columns: string) => requireSupabase().from('cards').select(columns).lte('due', until).order('due').order('id').range(from, from + PAGE - 1)
+    let { data, error } = await page(originKnown ? `${CARD_COLUMNS}, ${ORIGIN_COLUMNS}` : CARD_COLUMNS)
+    // A database that does not keep where a card came from yet gives the cards without it.
+    if (error && originKnown && NO_COLUMN.has(error.code)) {
+      originKnown = false
+      ;({ data, error } = await page(CARD_COLUMNS))
+    }
     if (isNetworkError(error)) return null
     if (error) throw error
-    cards.push(...(data as StoredCard[]))
-    if (data.length < PAGE) break
+    cards.push(...(data as unknown as StoredCard[]))
+    if (data!.length < PAGE) break
   }
-  storeCards(userId, cards)
-  return cards
+  const lines = cards.some((card) => card.online_game_id) ? await fetchedGames() : new Map<string, NonNullable<StoredCard['game']>>()
+  const withGames = cards.map((card) => (card.online_game_id && lines.has(card.online_game_id) ? { ...card, game: lines.get(card.online_game_id) } : card))
+  storeCards(userId, withGames)
+  return withGames
+}
+
+/** The fetched games by the id of their line. Without them training only lacks the link to the game. */
+async function fetchedGames(): Promise<Map<string, NonNullable<StoredCard['game']>>> {
+  const { data, error } = await requireSupabase().from('online_games').select('id, site:source, url, at:played_at').limit(1000)
+  if (error) return new Map()
+  return new Map((data as unknown as ({ id: string } & NonNullable<StoredCard['game']>)[]).map(({ id, ...game }) => [id, game]))
 }
 
 /**
@@ -164,6 +183,7 @@ async function loadCards(): Promise<{ cards: StoredCard[]; offline: boolean }> {
 }
 
 export type DueCards = {
+  /** Every card that is due, oldest first; a session takes the first `SESSION_SIZE` of its kind. */
   cards: Card[]
   /** True when the cards come from the copy in this browser. */
   offline: boolean
@@ -187,7 +207,7 @@ export function useDueCards() {
       const { cards, offline } = await loadCards()
       const now = new Date()
       const hasCards = cards.length > 0 ? true : offline ? null : await hasAnyCard()
-      return { cards: dueCards(cards, now, SESSION_SIZE) as Card[], offline, next: nextDue(cards, now), hasCards }
+      return { cards: dueCards(cards, now, Number.POSITIVE_INFINITY) as Card[], offline, next: nextDue(cards, now), hasCards }
     },
     // Runs without a connection too: the copy in the browser answers then.
     networkMode: 'always',
@@ -222,7 +242,7 @@ export function useReviewCard() {
     mutationFn: async ({ card, rating }: { card: Card; rating: Rating }) => {
       const userId = await currentUser()
       if (!userId) throw new Error('Not signed in')
-      const { id, kind: _kind, ref_id: _ref, fen: _fen, answer: _answer, lead_fen: _leadFen, lead_uci: _leadUci, ...state } = card
+      const { id, kind: _kind, ref_id: _ref, fen: _fen, answer: _answer, lead_fen: _leadFen, lead_uci: _leadUci, played: _played, game_id: _gameId, online_game_id: _lineId, game: _game, ...state } = card
       const next = review(state, rating, new Date())
       const entry: OutboxEntry = { id: crypto.randomUUID(), card_id: id, state: next.card, log: next.log }
       writeOutbox(userId, [...readOutbox(userId), entry])
