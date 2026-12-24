@@ -29,7 +29,8 @@ export function readGameLine(pgn: string): GameLine | null {
 /**
  * A position counts as decided when the side to move holds at least this share of the
  * evaluation bar (about +4.3 pawns), or no more than what is left of it. A mistake made there
- * changes little that training could mend, so it gets no card.
+ * changes little that training could mend, so it gets no card. The exception is a blunder in a
+ * won position: giving a won game away is worth a card.
  */
 export const DECIDED_SHARE = 0.85
 
@@ -53,8 +54,9 @@ export function positionKey(fen: string): string {
 
 /**
  * Judges the moves of `myColor` from the evaluations of the main line (one per position).
- * A mistake or blunder becomes a card unless the position was decided before the move, the
- * engine has no other move to offer, or the position already gave a card in this game.
+ * A mistake or blunder becomes a card unless the position was decided before the move (a
+ * blunder from a won position still counts), the engine has no other move to offer, or the
+ * position already gave a card in this game.
  */
 export function chooseCards(line: GameLine, evals: PlyEval[], myColor: Color): { marks: OwnMarks; cards: CardChoice[] } {
   const marks: OwnMarks = { inaccuracies: 0, mistakes: 0, blunders: 0 }
@@ -67,7 +69,7 @@ export function chooseCards(line: GameLine, evals: PlyEval[], myColor: Color): {
     if (mark === 'inaccuracy') return
     const white = whiteShare(evals[index].score)
     const mine = whiteMoved ? white : 1 - white
-    if (mine >= DECIDED_SHARE || mine <= 1 - DECIDED_SHARE) return
+    if (mine <= 1 - DECIDED_SHARE || (mine >= DECIDED_SHARE && mark !== 'blunder')) return
     const best = evals[index].best
     const answer = best ? lineToSan(line.fens[index], [best]).at(0) : undefined
     if (!answer || answer === line.moves[index].san) return

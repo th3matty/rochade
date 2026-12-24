@@ -52,9 +52,17 @@ describe('chooseCards', () => {
     expect(cards.map((card) => card.answer)).toEqual(['g6'])
   })
 
-  it('makes no card where the position was clearly won or clearly lost before the move', () => {
+  it('makes a card from a blunder that gives a won position away', () => {
     const won = evals(20, 20, 20, 20, 20, [-600, 'g7g6'], 0, 0)
-    expect(chooseCards(line, won, 'black')).toEqual({ marks: { inaccuracies: 0, mistakes: 0, blunders: 1 }, cards: [] })
+    const { marks, cards } = chooseCards(line, won, 'black')
+    expect(marks).toEqual({ inaccuracies: 0, mistakes: 0, blunders: 1 })
+    expect(cards.map((card) => card.answer)).toEqual(['g6'])
+  })
+
+  it('makes no card from a mistake in a clearly won position, and none where the position was clearly lost', () => {
+    // From a share of 0.96 to 0.83: a mistake, and the game is still won.
+    const won = evals(20, 20, 20, 20, 20, [-800, 'g7g6'], -400, -400)
+    expect(chooseCards(line, won, 'black')).toEqual({ marks: { inaccuracies: 0, mistakes: 1, blunders: 0 }, cards: [] })
     const lost = evals(20, 20, 20, 20, 20, [450, 'g7g6'], 2000, 2000)
     expect(chooseCards(line, lost, 'black')).toEqual({ marks: { inaccuracies: 0, mistakes: 1, blunders: 0 }, cards: [] })
   })
