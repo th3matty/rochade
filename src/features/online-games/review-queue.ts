@@ -173,6 +173,11 @@ export function startReviewQueue(queryClient: QueryClient, resume = false): void
   void run(queryClient, engine)
 }
 
+/** Whether a review is in work right now. */
+export function reviewRunning(): boolean {
+  return engine !== null
+}
+
 /** Stops the queue until it is resumed; the game in work is started again then. */
 export function pauseReviewQueue(): void {
   const running = engine

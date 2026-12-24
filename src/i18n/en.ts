@@ -515,6 +515,16 @@ export const en = {
       none: 'No games found for the chosen time controls.',
       done: 'Games fetched: {{found}}. New: {{added}}.',
       toGames: 'To the games',
+      reset: {
+        title: 'Reset training from online games',
+        both: 'Chess.com and Lichess',
+        confirmTitle: 'Reset training from {{site}}?',
+        confirm: 'Game lines: {{games}}. Cards: {{cards}}. They are deleted, and the learning progress of these cards is lost. This cannot be undone. Games in the library and cards from repertoires and the book stay.',
+        go: 'Reset',
+        done: 'Removed. Game lines: {{games}}. Cards: {{cards}}.',
+        failed: 'The reset could not be completed. Try again.',
+        otherName: 'The games here were fetched as "{{name}}".',
+      },
       dialog: {
         title: 'Fetch games of {{name}}',
         intro: '{{kinds}} are taken, newest first. Bullet and chess variants are left out. Games fetched before are kept.',

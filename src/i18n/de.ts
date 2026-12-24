@@ -517,6 +517,16 @@ export const de: Translation = {
       none: 'Keine Partien mit den gewählten Bedenkzeiten gefunden.',
       done: 'Abgerufene Partien: {{found}}. Neu: {{added}}.',
       toGames: 'Zu den Partien',
+      reset: {
+        title: 'Training aus Online-Partien zurücksetzen',
+        both: 'Chess.com und Lichess',
+        confirmTitle: 'Training aus {{site}} zurücksetzen?',
+        confirm: 'Partiezeilen: {{games}}. Karten: {{cards}}. Sie werden gelöscht, und der Lernfortschritt dieser Karten geht verloren. Das lässt sich nicht rückgängig machen. Partien in der Bibliothek und Karten aus Repertoires und dem Buch bleiben.',
+        go: 'Zurücksetzen',
+        done: 'Entfernt. Partiezeilen: {{games}}. Karten: {{cards}}.',
+        failed: 'Das Zurücksetzen konnte nicht abgeschlossen werden. Versuche es noch einmal.',
+        otherName: 'Die Partien hier wurden als „{{name}}“ abgerufen.',
+      },
       dialog: {
         title: 'Partien von {{name}} abrufen',
         kinds: { chesscom: 'Schnellschach- und tägliche Partien', lichess: 'Schnellschach-, klassische und Fernschachpartien' },

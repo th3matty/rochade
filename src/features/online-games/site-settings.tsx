@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -7,6 +8,8 @@ import { readAccountText, saveAccountText } from '@/features/account/account-syn
 import { useAuth } from '@/features/auth/auth-context'
 import { listArchives, SITE_NAME, TooManyRequests, UnknownPlayer, type Site } from './chesscom'
 import type { FetchFailure, FetchOutcome } from './fetch-games'
+import { useOnlineGames } from './online-games-api'
+import { resetOnline } from './reset-online'
 
 // The dialog and the reading of the games are fetched when the dialog is first opened.
 const FetchDialog = lazy(() => import('./fetch-dialog').then((module) => ({ default: module.FetchDialog })))
@@ -23,6 +26,10 @@ export function SiteSettings({ site }: { site: Site }) {
   const [name, setName] = useState(() => readAccountText(site))
   const [state, setState] = useState<State>({ kind: 'idle' })
   const trimmed = name.trim()
+  const queryClient = useQueryClient()
+  const games = useOnlineGames().data ?? []
+  // The games here were fetched under another name: a fresh start may be wanted.
+  const fetchedAs = games.find((game) => game.source === site && game.player && trimmed && game.player !== trimmed.toLowerCase())?.player
 
   async function check() {
     // Lichess answers with the games in one request; whether it knows the name shows then.
@@ -79,6 +86,14 @@ export function SiteSettings({ site }: { site: Site }) {
           </p>
         ) : null}
       </div>
+      {fetchedAs ? (
+        <p className="text-sm text-muted-foreground" data-testid={`${site}-other-name`}>
+          {t('settings.sites.reset.otherName', { name: fetchedAs })}{' '}
+          <button type="button" className="font-medium text-foreground hover:underline" onClick={() => void resetOnline(queryClient, t, games, [site])}>
+            {t('settings.sites.reset.confirmTitle', { site: SITE_NAME[site] })}
+          </button>
+        </p>
+      ) : null}
       {state.kind === 'asking' ? (
         <Suspense fallback={null}>
           <FetchDialog

@@ -86,3 +86,38 @@ export async function saveReview(id: string, outcome: ReviewOutcome): Promise<Pi
   if (error) throw error
   return { reviewedAt, ...fields }
 }
+
+/** How many ids one request names; an address must stay short enough for the server. */
+const ID_BATCH = 100
+
+function batches(ids: string[]): string[][] {
+  return Array.from({ length: Math.ceil(ids.length / ID_BATCH) }, (_, index) => ids.slice(index * ID_BATCH, (index + 1) * ID_BATCH))
+}
+
+/** How many cards came from the given game lines. */
+export async function countGameCards(ids: string[]): Promise<number> {
+  let cards = 0
+  for (const batch of batches(ids)) {
+    const { count, error } = await requireSupabase().from('cards').select('id', { count: 'exact', head: true }).in('online_game_id', batch)
+    if (error) throw error
+    cards += count ?? 0
+  }
+  return cards
+}
+
+/**
+ * Removes game lines together with the cards made from them; the review history of a card goes
+ * with the card. Cards first, so that a removal that is cut short can simply be run again.
+ * Returns how many cards went.
+ */
+export async function removeOnlineGames(ids: string[]): Promise<number> {
+  let cards = 0
+  for (const batch of batches(ids)) {
+    const removed = await requireSupabase().from('cards').delete().in('online_game_id', batch).select('id')
+    if (removed.error) throw removed.error
+    cards += removed.data.length
+    const { error } = await requireSupabase().from('online_games').delete().in('id', batch)
+    if (error) throw error
+  }
+  return cards
+}
