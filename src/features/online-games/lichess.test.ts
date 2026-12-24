@@ -168,3 +168,12 @@ describe('fetchLichessPgn', () => {
     await expect(fetchLichessPgn('https://lichess.org/abcd1234', { fetcher: server(429).fetcher })).rejects.toBeInstanceOf(TooManyRequests)
   })
 })
+
+describe('fetchLichessGames within a span', () => {
+  it('names the moment after or before which games are wanted', async () => {
+    const { asked, fetcher } = server('')
+    await fetchLichessGames('anna_example', { count: 100, blitz: false }, { fetcher, after: '2026-12-12T12:00:00+00:00' })
+    await fetchLichessGames('anna_example', { count: 50, blitz: false }, { fetcher, before: '2026-12-01T00:00:00.000Z' })
+    expect(asked.map((request) => request.url.split('evals=true')[1])).toEqual([`&since=${Date.UTC(2026, 11, 12, 12) + 1}`, `&until=${Date.UTC(2026, 11, 1) - 1}`])
+  })
+})

@@ -128,6 +128,24 @@ describe('fetchLatestGames', () => {
     ])
   })
 
+  it('reads only the months that can hold games after a moment, and takes only those games', async () => {
+    const at = (month: number, day: number) => Date.UTC(2026, month - 1, day, 12) / 1000
+    const [october, known, later, december] = [game(at(10, 5)), game(at(11, 10)), game(at(11, 20)), game(at(12, 3))]
+    const { asked, fetcher } = server({ [`${API}/games/2026/12`]: { games: [december] }, [`${API}/games/2026/11`]: { games: [known, later] }, [`${API}/games/2026/10`]: { games: [october] }, [`${API}/games/2026/09`]: { games: [] } })
+    const months = ['2026/12', '2026/11', '2026/10', '2026/09']
+
+    // As the database returns the time of the newest game known.
+    const newer = await fetchLatestGames('anna_example', months, { count: 100, blitz: false }, { fetcher, after: '2026-11-10T12:00:00+00:00' })
+    expect(newer.map((item) => item.url)).toEqual([december.url, later.url])
+    // The month before is read as well: the site may file a game of the first hours of a month there.
+    expect(asked).toEqual([`${API}/games/2026/12`, `${API}/games/2026/11`, `${API}/games/2026/10`])
+
+    asked.length = 0
+    const older = await fetchLatestGames('anna_example', months, { count: 50, blitz: false }, { fetcher, before: '2026-11-10T12:00:00+00:00' })
+    expect(older.map((item) => item.url)).toEqual([october.url])
+    expect(asked).toEqual([`${API}/games/2026/12`, `${API}/games/2026/11`, `${API}/games/2026/10`, `${API}/games/2026/09`])
+  })
+
   it('cuts the moves from the name of an opening, however they are attached', async () => {
     const month = [
       game(1, { eco: 'https://www.chess.com/openings/Reti-Opening-Kings-Indian-Attack...6.Nbd2-Be7' }),

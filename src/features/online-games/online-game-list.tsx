@@ -1,15 +1,100 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ExternalLinkIcon } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { readAccountText, useAccountVersion } from '@/features/account/account-sync'
 import { MARK_GLYPH } from '@/features/analysis/review'
-import { SITE_NAME } from './chesscom'
+import { SITE_NAME, type Site } from './chesscom'
+import { knownSpan, type FetchRequest, type FetchResult } from './fetch-games'
 import type { OnlineGameLine } from './online-games-api'
 import { useOnlineGames } from './online-games-api'
 import { pauseReviewQueue, startReviewQueue, useReviewQueue, waiting } from './review-queue'
 import { readTimeControl } from './time-control'
+
+// The dialog and the reading of the games are fetched when the dialog is first opened.
+const FetchDialog = lazy(() => import('./fetch-dialog').then((module) => ({ default: module.FetchDialog })))
+
+const SITES = Object.keys(SITE_NAME) as Site[]
+/** How many games "more" takes, and how many new ones a fetch takes at most. */
+const MORE = 50
+const MOST_NEW = 100
+
+/**
+ * Fetching from the tab, for each site with a name in Settings: the games newer than the newest
+ * one known, or 50 from before the oldest one known. What is already here is never touched.
+ */
+function useFetching(games: OnlineGameLine[]) {
+  const { t } = useTranslation()
+  useAccountVersion()
+  const named = SITES.map((site) => ({ site, username: readAccountText(site).trim() })).filter((item) => item.username)
+  const [asking, setAsking] = useState<{ title: string; intro: string; count: number; requests: FetchRequest[] } | null>(null)
+  const [results, setResults] = useState<FetchResult[]>([])
+
+  const open = (plan: NonNullable<typeof asking>) => {
+    setResults([])
+    setAsking(plan)
+  }
+  const fetchNew = () =>
+    open({
+      title: t('games.online.fetch.new'),
+      intro: t('games.online.fetch.newIntro'),
+      count: MOST_NEW,
+      requests: named.map((item) => ({ ...item, range: { after: knownSpan(games, item.site).newest } })),
+    })
+  const older = named.filter((item) => knownSpan(games, item.site).oldest)
+  const fetchOlder = (item: (typeof named)[number]) =>
+    open({
+      title: t('games.online.fetch.more', { count: MORE, site: SITE_NAME[item.site] }),
+      intro: t('games.online.fetch.moreIntro', { count: MORE, site: SITE_NAME[item.site] }),
+      count: MORE,
+      requests: [{ ...item, range: { before: knownSpan(games, item.site).oldest } }],
+    })
+
+  const added = results.filter((result) => result.outcome)
+  const bar =
+    named.length === 0 ? null : (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <Button size="sm" onClick={fetchNew}>{t('games.online.fetch.new')}</Button>
+        {added.length > 0 ? (
+          <p role="status" data-testid="fetch-result">
+            {t('games.online.fetch.added', { list: added.map((result) => t('games.online.fetch.from', { count: result.outcome!.added, site: SITE_NAME[result.site] })).join(', ') })}
+          </p>
+        ) : null}
+        {results.map((result) =>
+          result.failure ? (
+            <p key={result.site} role="alert" className="w-full text-destructive">
+              {t(`settings.sites.error.${result.failure}`, { site: SITE_NAME[result.site], name: named.find((item) => item.site === result.site)?.username })}
+            </p>
+          ) : null,
+        )}
+      </div>
+    )
+  const more =
+    older.length === 0 ? null : (
+      <div className="flex flex-wrap items-center gap-2">
+        {older.map((item) => (
+          <Button key={item.site} size="sm" variant="outline" onClick={() => fetchOlder(item)}>
+            {t('games.online.fetch.more', { count: MORE, site: SITE_NAME[item.site] })}
+          </Button>
+        ))}
+      </div>
+    )
+  const dialog = asking ? (
+    <Suspense fallback={null}>
+      <FetchDialog
+        {...asking}
+        onDone={(done) => {
+          setResults(done)
+          setAsking(null)
+        }}
+        onCancel={() => setAsking(null)}
+      />
+    </Suspense>
+  ) : null
+  return { bar, more, dialog }
+}
 
 function outcome(game: OnlineGameLine): 'won' | 'lost' | 'draw' {
   if (game.result === '1/2-1/2') return 'draw'
@@ -67,6 +152,7 @@ export function OnlineGameList() {
   const games = useOnlineGames()
   const queue = useReviewQueue()
   const dateFormat = useMemo(() => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }), [i18n.language])
+  const fetching = useFetching(games.data ?? [])
 
   if (games.isPending) return <p className="text-sm text-muted-foreground">{t('games.loading')}</p>
   if (games.isError) {
@@ -78,15 +164,20 @@ export function OnlineGameList() {
   }
   if (games.data.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground" data-testid="online-empty">
-        {t('games.online.empty')}{' '}
-        <Link to="/settings" className="font-medium text-foreground hover:underline">{t('games.online.toSettings')} ›</Link>
-      </p>
+      <>
+        {fetching.bar}
+        <p className="text-sm text-muted-foreground" data-testid="online-empty">
+          {t('games.online.empty')}{' '}
+          <Link to="/settings" className="font-medium text-foreground hover:underline">{t('games.online.toSettings')} ›</Link>
+        </p>
+        {fetching.dialog}
+      </>
     )
   }
 
   return (
     <>
+    {fetching.bar}
     <QueueStatus games={games.data} />
     <ul className="min-h-0 flex-1 divide-y overflow-y-auto rounded-lg border text-sm" data-testid="online-games" aria-label={t('games.tabs.online')}>
       {games.data.map((game) => {
@@ -122,6 +213,8 @@ export function OnlineGameList() {
         )
       })}
     </ul>
+    {fetching.more}
+    {fetching.dialog}
     </>
   )
 }

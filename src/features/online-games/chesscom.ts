@@ -31,6 +31,9 @@ export type OnlineGame = {
 /** How many games, counted over all chosen time controls, and whether blitz is one of them. */
 export type FetchChoice = { count: number; blitz: boolean }
 
+/** Only games that ended after a moment, or before one; both as times a `Date` reads. */
+export type Range = { after?: string; before?: string }
+
 /** The fields of a game in the API's answer that are read here. */
 export type ChesscomGame = {
   url?: string
@@ -127,21 +130,29 @@ function line(game: ChesscomGame, name: string, classes: Set<string>): OnlineGam
  * The newest `count` games over the chosen time controls, newest first. `months` comes from
  * `listArchives`. Rapid and daily always count, blitz when chosen; bullet and variants never.
  * `onProgress` is told the month about to be read and how many games are found so far.
+ * With `after` or `before` only the months that can hold such games are read: the site may
+ * draw the line between two months elsewhere, so the month beside the moment is read too.
  */
 export async function fetchLatestGames(
   username: string,
   months: string[],
   choice: FetchChoice,
-  options: Options & { onProgress?: (month: string, found: number) => void } = {},
+  options: Options & Range & { onProgress?: (month: string, found: number) => void } = {},
 ): Promise<OnlineGame[]> {
   const name = cleanName(username)
+  const after = options.after ? new Date(options.after) : null
+  const before = options.before ? new Date(options.before) : null
+  const first = after ? besideMonth(after, -1) : ''
+  const last = before ? besideMonth(before, 1) : '9999'
+  const wanted = (game: OnlineGame) => (!after || new Date(game.playedAt) > after) && (!before || new Date(game.playedAt) < before)
   const classes = new Set(choice.blitz ? ['rapid', 'daily', 'blitz'] : ['rapid', 'daily'])
   const found: OnlineGame[] = []
   for (const month of months) {
+    if (month < first || month > last) continue
     if (found.length >= choice.count) break
     options.onProgress?.(month, found.length)
     const body = (await read(`${API}/${name}/games/${month}`, options)) as { games?: ChesscomGame[] }
-    const lines = (Array.isArray(body.games) ? body.games : []).map((game) => line(game, name, classes)).filter((game) => game !== null)
+    const lines = (Array.isArray(body.games) ? body.games : []).map((game) => line(game, name, classes)).filter((game) => game !== null && wanted(game)) as OnlineGame[]
     found.push(...lines.sort((a, b) => (a.playedAt < b.playedAt ? 1 : -1)))
   }
   return found.slice(0, choice.count)
@@ -151,6 +162,8 @@ export async function fetchLatestGames(
 export type MonthCache = Map<string, ChesscomGame[]>
 
 const monthOf = (date: Date) => `${date.getUTCFullYear()}/${String(date.getUTCMonth() + 1).padStart(2, '0')}`
+/** The month so many months after the one of `date`. */
+const besideMonth = (date: Date, months: number) => monthOf(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1)))
 
 /**
  * The PGN of one game, read again from the site: Chess.com serves a game only as part of the
@@ -161,7 +174,7 @@ const monthOf = (date: Date) => `${date.getUTCFullYear()}/${String(date.getUTCMo
 export async function fetchGamePgn(player: string, game: { url: string; playedAt: string }, cache: MonthCache, options: Options = {}): Promise<string | null> {
   const name = cleanName(player)
   const ended = new Date(game.playedAt)
-  const beside = (months: number) => monthOf(new Date(Date.UTC(ended.getUTCFullYear(), ended.getUTCMonth() + months, 1)))
+  const beside = (months: number) => besideMonth(ended, months)
   for (const month of [monthOf(ended), beside(-1), beside(1)]) {
     let games = cache.get(month)
     if (!games) {

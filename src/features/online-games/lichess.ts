@@ -1,6 +1,6 @@
 import type { Mark, PlyEval } from '@/features/analysis/review'
 import type { Score } from '@/features/engine/uci'
-import { TooManyRequests, UnknownPlayer, type FetchChoice, type OnlineGame, type TimeClass } from './chesscom'
+import { TooManyRequests, UnknownPlayer, type FetchChoice, type OnlineGame, type Range, type TimeClass } from './chesscom'
 import { chooseCards, readGameLine, type Found } from './game-cards'
 
 /**
@@ -100,14 +100,17 @@ function analysed(game: LichessGame, myColor: OnlineGame['myColor']): Found | un
 /**
  * The newest `choice.count` games over the chosen speeds, newest first, in one request. Rapid,
  * classical and correspondence always count, blitz when chosen; bullet and variants never.
- * `onProgress` is told how many games are read so far.
+ * `onProgress` is told how many games are read so far. With `after` or `before` the request
+ * names the moment, so the site sends only games that ended later, or earlier.
  */
-export async function fetchLichessGames(username: string, choice: FetchChoice, options: Options & { onProgress?: (found: number) => void } = {}): Promise<FetchedGame[]> {
+export async function fetchLichessGames(username: string, choice: FetchChoice, options: Options & Range & { onProgress?: (found: number) => void } = {}): Promise<FetchedGame[]> {
   const name = username.trim().toLowerCase()
   if (!NAME.test(name)) throw new UnknownPlayer(username)
   const speeds = choice.blitz ? [...SPEEDS, 'blitz'] : SPEEDS
   const allowed = new Set(speeds)
-  const response = await read(`${SITE}/api/games/user/${name}?max=${choice.count}&perfType=${speeds.join(',')}&opening=true&evals=true`, options, 'application/x-ndjson')
+  // The site counts in milliseconds and takes both ends as part of the span.
+  const span = (options.after ? `&since=${new Date(options.after).getTime() + 1}` : '') + (options.before ? `&until=${new Date(options.before).getTime() - 1}` : '')
+  const response = await read(`${SITE}/api/games/user/${name}?max=${choice.count}&perfType=${speeds.join(',')}&opening=true&evals=true${span}`, options, 'application/x-ndjson')
 
   const found: FetchedGame[] = []
   const take = (text: string) => {

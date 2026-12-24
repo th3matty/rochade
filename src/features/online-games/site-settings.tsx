@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { readAccountText, saveAccountText } from '@/features/account/account-sync'
 import { useAuth } from '@/features/auth/auth-context'
 import { listArchives, SITE_NAME, TooManyRequests, UnknownPlayer, type Site } from './chesscom'
-import type { FetchFailure, FetchOutcome } from './fetch-dialog'
+import type { FetchFailure, FetchOutcome } from './fetch-games'
 
 // The dialog and the reading of the games are fetched when the dialog is first opened.
 const FetchDialog = lazy(() => import('./fetch-dialog').then((module) => ({ default: module.FetchDialog })))
@@ -82,11 +82,10 @@ export function SiteSettings({ site }: { site: Site }) {
       {state.kind === 'asking' ? (
         <Suspense fallback={null}>
           <FetchDialog
-            site={site}
-            username={trimmed}
-            months={state.months}
-            onDone={(outcome) => setState({ kind: 'done', ...outcome })}
-            onFailed={(failure) => setState({ kind: failure })}
+            title={t('settings.sites.dialog.title', { name: trimmed })}
+            intro={t('settings.sites.dialog.intro', { kinds: t(`settings.sites.dialog.kinds.${site}`) })}
+            requests={[{ site, username: trimmed, months: site === 'chesscom' ? state.months : undefined }]}
+            onDone={([result]) => setState(result.outcome ? { kind: 'done', ...result.outcome } : { kind: result.failure! })}
             onCancel={() => setState({ kind: 'idle' })}
           />
         </Suspense>

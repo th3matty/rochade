@@ -168,6 +168,14 @@ export const en = {
       perMove_one: '{{count}} day per move',
       perMove_other: '{{count}} days per move',
       newTab: '(opens in a new tab)',
+      fetch: {
+        new: 'Fetch new games',
+        newIntro: 'Only games newer than the newest one known from a site are looked for, at most 100 from each. Games and cards already here stay as they are.',
+        more: '{{count}} more from {{site}}',
+        moreIntro: 'The {{count}} games before the oldest one known from {{site}} are taken. Games and cards already here stay as they are.',
+        added: 'Added: {{list}}.',
+        from: '{{count}} from {{site}}',
+      },
       review: {
         progress: '{{done}} of {{total}} games reviewed, {{left}} waiting.',
         perGame: 'About {{seconds}} s per game.',
@@ -516,7 +524,7 @@ export const en = {
         blitz: 'Include blitz games',
         start: 'Fetch',
         starting: 'Starting…',
-        progress: 'Reading {{from}}: {{found}} of {{count}} games found.',
+        progress: 'Reading {{from}}: {{found}} games found.',
       },
     },
     engine: {

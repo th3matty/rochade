@@ -170,6 +170,14 @@ export const de: Translation = {
       perMove_one: '{{count}} Tag pro Zug',
       perMove_other: '{{count}} Tage pro Zug',
       newTab: '(öffnet in einem neuen Tab)',
+      fetch: {
+        new: 'Neue Partien abrufen',
+        newIntro: 'Gesucht werden nur Partien, die neuer sind als die neueste bekannte der jeweiligen Seite, höchstens 100 je Seite. Vorhandene Partien und Karten bleiben, wie sie sind.',
+        more: '{{count}} weitere von {{site}}',
+        moreIntro: 'Übernommen werden die {{count}} Partien vor der ältesten bekannten von {{site}}. Vorhandene Partien und Karten bleiben, wie sie sind.',
+        added: 'Hinzugefügt: {{list}}.',
+        from: '{{count}} von {{site}}',
+      },
       review: {
         progress: '{{done}} von {{total}} Partien analysiert, {{left}} warten.',
         perGame: 'Etwa {{seconds}} s pro Partie.',
@@ -518,7 +526,7 @@ export const de: Translation = {
         blitz: 'Blitzpartien einbeziehen',
         start: 'Abrufen',
         starting: 'Beginne…',
-        progress: 'Lese {{from}}: {{found}} von {{count}} Partien gefunden.',
+        progress: 'Lese {{from}}: {{found}} Partien gefunden.',
       },
     },
     engine: {
