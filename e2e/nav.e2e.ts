@@ -36,13 +36,21 @@ test('Training is reached through Repertoire, and Settings sits beside Sign out'
 })
 
 test('the language is switched on the Settings page and stays after a reload', async ({ page }) => {
+  // Each language is a file of its own; only the one in use is downloaded.
+  const texts: string[] = []
+  page.on('request', (request) => {
+    const language = new URL(request.url()).pathname.match(/^\/assets\/(de|en)-/)?.[1]
+    if (language) texts.push(language)
+  })
   await page.goto('/settings')
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
   const english = page.getByRole('switch', { name: 'Use English' })
   await expect(english).toBeChecked()
+  expect(texts).toEqual(['en'])
 
   await english.click()
   await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible()
+  expect(texts).toEqual(['en', 'de'])
   await expect(page.getByRole('switch', { name: 'Englisch verwenden' })).not.toBeChecked()
 
   await page.reload()

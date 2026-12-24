@@ -3,7 +3,7 @@ import { createRouter, RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuthProvider } from '@/features/auth/auth-context'
-import './i18n'
+import { textsReady } from './i18n'
 import './index.css'
 import { startTheme } from './lib/theme'
 import { routeTree } from './routeTree.gen'
@@ -19,15 +19,20 @@ declare module '@tanstack/react-router' {
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
-    </QueryClientProvider>
-  </StrictMode>,
-)
+// The page is drawn once the texts of its language are loaded, so no key is ever shown for a text.
+void textsReady
+  .catch((error: unknown) => console.error('The texts could not be loaded', error))
+  .then(() =>
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </QueryClientProvider>
+      </StrictMode>,
+    ),
+  )
 
 // The installed app: a service worker keeps the app's files so it opens without a connection.
 // Only in a real build; in development it would serve stale files.
