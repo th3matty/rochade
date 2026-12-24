@@ -1,0 +1,140 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { useSyncExternalStore } from 'react'
+import { readAccountText } from '@/features/account/account-sync'
+import { terminalScore, type PlyEval } from '@/features/analysis/review'
+import { REVIEW_DEPTH } from '@/features/analysis/use-review'
+import { viewPosition } from '@/features/board/position'
+import { Engine } from '@/features/engine/engine'
+import { scoreForWhite } from '@/features/engine/uci'
+import { detectBuild } from '@/features/engine/use-analysis'
+import { insertCards } from '@/features/training/cards-api'
+import { fetchGamePgn, type MonthCache } from './chesscom'
+import { chooseCards, positionRef, readGameLine, type GameLine } from './game-cards'
+import { ONLINE_GAMES_KEY, saveReview, type OnlineGameLine, type ReviewOutcome } from './online-games-api'
+
+/**
+ * Reviews the fetched games that wait for it, newest first, with the browser's own engine, and
+ * makes cards from own mistakes. One queue for the whole app: it is started from the "Online
+ * games" tab and goes on while the app stays open, whatever page is shown. Each game is
+ * recorded when it is done, so closing the app loses at most the game in work.
+ */
+
+export type QueueState = {
+  status: 'idle' | 'running' | 'paused' | 'failed'
+  /** Why the queue stopped: the site, the engine, or the database. */
+  failure?: 'fetch' | 'engine' | 'store'
+  /** The game in work. */
+  current?: string
+  /** Games reviewed since the app was opened and the time they took, for the average. */
+  reviewed: number
+  seconds: number
+}
+
+let state: QueueState = { status: 'idle', reviewed: 0, seconds: 0 }
+const listeners = new Set<() => void>()
+/** The engine of the running queue. Replaced or cleared, the run it belonged to ends. */
+let engine: Engine | null = null
+/** Games recorded since the app was opened. A list loaded a moment too early may still show one as waiting. */
+const recorded = new Set<string>()
+
+function set(next: Partial<QueueState>): void {
+  state = { ...state, ...next }
+  for (const listener of listeners) listener()
+}
+
+export function useReviewQueue(): QueueState {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    () => state,
+  )
+}
+
+/** The games still to review, as the list holds them: newest first. */
+export function waiting(games: OnlineGameLine[] | undefined): OnlineGameLine[] {
+  return (games ?? []).filter((game) => game.reviewedAt === null && !recorded.has(game.id))
+}
+
+class Stopped extends Error {}
+
+async function evaluate(running: Engine, line: GameLine): Promise<PlyEval[]> {
+  const evals: PlyEval[] = []
+  for (const fen of line.fens) {
+    const view = viewPosition(fen)
+    if (!view) throw new Error(`Not a position: ${fen}`)
+    const over = terminalScore(view)
+    if (over) {
+      evals.push({ score: over })
+      continue
+    }
+    const info = await running.evaluate(fen, REVIEW_DEPTH)
+    if (engine !== running) throw new Stopped()
+    if (!info) throw new Error('The engine returned no evaluation')
+    evals.push({ score: scoreForWhite(info.score, view.turn), best: info.pv.at(0) })
+  }
+  return evals
+}
+
+async function run(queryClient: QueryClient, running: Engine): Promise<void> {
+  const months: MonthCache = new Map()
+  let step: QueueState['failure'] = 'engine'
+  try {
+    await running.whenReady()
+    for (;;) {
+      if (engine !== running) return
+      const game = waiting(queryClient.getQueryData<OnlineGameLine[]>(ONLINE_GAMES_KEY)).at(0)
+      if (!game) break
+      set({ current: game.id })
+      const started = performance.now()
+
+      step = 'fetch'
+      // Only Chess.com is read so far; a game of another site is recorded as not available.
+      const player = game.player ?? readAccountText('chesscom')
+      const pgn = game.source === 'chesscom' && player ? await fetchGamePgn(player, game, months) : null
+      const line = pgn ? readGameLine(pgn) : null
+
+      let outcome: ReviewOutcome = null
+      if (line) {
+        step = 'engine'
+        const { marks, cards } = chooseCards(line, await evaluate(running, line), game.myColor)
+        step = 'store'
+        const rows = await Promise.all(cards.map(async ({ position, ...card }) => ({ ...card, ref_id: await positionRef(position), online_game_id: game.id })))
+        outcome = { ...marks, cards: await insertCards('game', rows) }
+      }
+      step = 'store'
+      const saved = await saveReview(game.id, outcome)
+      recorded.add(game.id)
+      queryClient.setQueryData<OnlineGameLine[]>(ONLINE_GAMES_KEY, (games) => games?.map((item) => (item.id === game.id ? { ...item, ...saved } : item)))
+      if (outcome && outcome.cards > 0) void queryClient.invalidateQueries({ queryKey: ['cards'] })
+      if (line) set({ reviewed: state.reviewed + 1, seconds: state.seconds + (performance.now() - started) / 1000 })
+    }
+    if (engine === running) set({ status: 'idle', current: undefined })
+  } catch (error) {
+    if (error instanceof Stopped || engine !== running) return
+    console.warn(`The review of the fetched games stopped (${step}).`, error)
+    set({ status: 'failed', failure: step, current: undefined })
+  } finally {
+    running.dispose()
+    if (engine === running) engine = null
+  }
+}
+
+/** Starts the queue unless it runs, is paused, or has nothing to do. `resume` also starts it after a pause or a failure. */
+export function startReviewQueue(queryClient: QueryClient, resume = false): void {
+  if (engine || (!resume && state.status !== 'idle')) return
+  if (waiting(queryClient.getQueryData<OnlineGameLine[]>(ONLINE_GAMES_KEY)).length === 0) return
+  const { build, threads } = detectBuild()
+  engine = new Engine(build, threads)
+  set({ status: 'running', failure: undefined })
+  void run(queryClient, engine)
+}
+
+/** Stops the queue until it is resumed; the game in work is started again then. */
+export function pauseReviewQueue(): void {
+  const running = engine
+  engine = null
+  running?.dispose()
+  set({ status: 'paused', current: undefined })
+}

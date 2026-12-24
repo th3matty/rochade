@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import type { PlyEval } from '@/features/analysis/review'
+import { chooseCards, positionKey, positionRef, readGameLine } from './game-cards'
+
+/** Evaluations from White's point of view in centipawns; `best` per position where given as [cp, move]. */
+function evals(...values: (number | [number, string])[]): PlyEval[] {
+  return values.map((value) => (typeof value === 'number' ? { score: { type: 'cp', value } } : { score: { type: 'cp', value: value[0] }, best: value[1] }))
+}
+
+describe('readGameLine', () => {
+  it('reads positions and moves of the main line and leaves variations out', () => {
+    const line = readGameLine('[White "Anna Example"]\n\n1. e4 e5 (1... c5) 2. Nf3 1-0')!
+    expect(line.firstPly).toBe(1)
+    expect(line.moves).toEqual([{ san: 'e4', uci: 'e2e4' }, { san: 'e5', uci: 'e7e5' }, { san: 'Nf3', uci: 'g1f3' }])
+    expect(line.fens).toHaveLength(4)
+    expect(line.fens[1]).toBe('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1')
+  })
+
+  it('names the piece of a promotion and knows when Black starts', () => {
+    const line = readGameLine('[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/p6K/8 b - - 0 1"]\n\n1... a1=Q 2. Kg3')!
+    expect(line.firstPly).toBe(2)
+    expect(line.moves[0]).toEqual({ san: 'a1=Q', uci: 'a2a1q' })
+  })
+
+  it('gives nothing for a text without moves or with an illegal one', () => {
+    expect(readGameLine('')).toBeNull()
+    expect(readGameLine('[White "Anna Example"]\n\n*')).toBeNull()
+    expect(readGameLine('1. e4 e5 2. Ke3')).toBeNull()
+  })
+})
+
+describe('chooseCards', () => {
+  // Black's third move gives the game away; White's second was only an inaccuracy.
+  const line = readGameLine('1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#')!
+
+  it('makes a card from an own blunder: the position before it, the better move, the opponent move as the lead-in', () => {
+    const review = evals(20, 20, 20, -40, -40, [-40, 'g7g6'], 900, 900)
+    const { marks, cards } = chooseCards(line, review, 'black')
+    expect(marks).toEqual({ inaccuracies: 0, mistakes: 0, blunders: 1 })
+    expect(cards).toEqual([{ position: positionKey(line.fens[5]), fen: line.fens[5], answer: 'g6', lead_fen: line.fens[4], lead_uci: 'f1c4' }])
+  })
+
+  it('counts only the moves of the own side, and an inaccuracy gets no card', () => {
+    const review = evals(20, 20, 20, [-40, 'g1f3'], -40, [-40, 'g7g6'], 900, 900)
+    expect(chooseCards(line, review, 'white')).toEqual({ marks: { inaccuracies: 1, mistakes: 0, blunders: 0 }, cards: [] })
+  })
+
+  it('makes a card from a mistake as well', () => {
+    const review = evals(20, 20, 20, 20, 20, [20, 'g7g6'], 130, 130)
+    const { marks, cards } = chooseCards(line, review, 'black')
+    expect(marks).toEqual({ inaccuracies: 0, mistakes: 1, blunders: 0 })
+    expect(cards.map((card) => card.answer)).toEqual(['g6'])
+  })
+
+  it('makes no card where the position was clearly won or clearly lost before the move', () => {
+    const won = evals(20, 20, 20, 20, 20, [-600, 'g7g6'], 0, 0)
+    expect(chooseCards(line, won, 'black')).toEqual({ marks: { inaccuracies: 0, mistakes: 0, blunders: 1 }, cards: [] })
+    const lost = evals(20, 20, 20, 20, 20, [450, 'g7g6'], 2000, 2000)
+    expect(chooseCards(line, lost, 'black')).toEqual({ marks: { inaccuracies: 0, mistakes: 1, blunders: 0 }, cards: [] })
+  })
+
+  it('makes no card without a better move: none given, the played one, or one that is not legal', () => {
+    for (const best of [undefined, 'g8f6', 'a1a8']) {
+      const review: PlyEval[] = evals(20, 20, 20, -40, -40, -40, 900, 900)
+      review[5].best = best
+      expect(chooseCards(line, review, 'black').cards).toEqual([])
+    }
+  })
+
+  it('makes one card of a position that comes twice in a game', () => {
+    const twice = readGameLine('1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 5. e4')!
+    // Black's Ng8 loses ground both times, from the same position.
+    const review = evals(0, 0, 0, [0, 'd7d5'], 150, 0, 0, [0, 'd7d5'], 150, 0)
+    const { marks, cards } = chooseCards(twice, review, 'black')
+    expect(marks.blunders + marks.mistakes).toBe(2)
+    expect(cards).toHaveLength(1)
+  })
+
+  it('gives the first move of a game no lead-in', () => {
+    const review = evals([20, 'e2e4'], -200)
+    expect(chooseCards(readGameLine('1. g4')!, review, 'white').cards).toEqual([{ position: positionKey(line.fens[0]), fen: line.fens[0], answer: 'e4', lead_fen: null, lead_uci: null }])
+  })
+})
+
+describe('positionRef', () => {
+  it('is shaped like an id and depends on the position alone, not on the move counters', async () => {
+    const a = await positionRef(positionKey('r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3'))
+    const b = await positionRef(positionKey('r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 7 12'))
+    const c = await positionRef(positionKey('r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 3 3'))
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    expect(b).toBe(a)
+    expect(c).not.toBe(a)
+  })
+})

@@ -73,9 +73,9 @@ test('the latest games are fetched by Chess.com username and listed, and a secon
   await expect.poll(() => db.rows('profiles')[0].chesscom_username).toBe('Anna_Example')
   // Only a line per game is stored, never the moves.
   expect(db.rows('online_games').map(({ id: _id, user_id: _user, created_at: _at, ...line }) => line)).toEqual([
-    { source: 'chesscom', url: 'https://www.chess.com/game/live/4', played_at: '2026-12-12T12:00:00.000Z', time_class: 'daily', time_control: '1/86400', result: '1-0', eco: 'C50', opening: 'Sicilian Defense', my_color: 'black' },
-    { source: 'chesscom', url: 'https://www.chess.com/game/live/1', played_at: '2026-12-02T12:00:00.000Z', time_class: 'rapid', time_control: '600', result: '1-0', eco: 'C50', opening: 'Italian Game Giuoco Pianissimo', my_color: 'white' },
-    { source: 'chesscom', url: 'https://www.chess.com/game/live/5', played_at: '2026-11-20T12:00:00.000Z', time_class: 'rapid', time_control: '600', result: '1/2-1/2', eco: 'C50', opening: 'Italian Game Giuoco Pianissimo', my_color: 'white' },
+    { source: 'chesscom', url: 'https://www.chess.com/game/live/4', played_at: '2026-12-12T12:00:00.000Z', time_class: 'daily', time_control: '1/86400', result: '1-0', eco: 'C50', opening: 'Sicilian Defense', my_color: 'black', player: 'anna_example' },
+    { source: 'chesscom', url: 'https://www.chess.com/game/live/1', played_at: '2026-12-02T12:00:00.000Z', time_class: 'rapid', time_control: '600', result: '1-0', eco: 'C50', opening: 'Italian Game Giuoco Pianissimo', my_color: 'white', player: 'anna_example' },
+    { source: 'chesscom', url: 'https://www.chess.com/game/live/5', played_at: '2026-11-20T12:00:00.000Z', time_class: 'rapid', time_control: '600', result: '1/2-1/2', eco: 'C50', opening: 'Italian Game Giuoco Pianissimo', my_color: 'white', player: 'anna_example' },
   ])
 
   await page.getByRole('link', { name: 'To the games' }).click()

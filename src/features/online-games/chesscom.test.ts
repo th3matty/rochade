@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fetchLatestGames, listArchives, UnknownPlayer, type ChesscomGame } from './chesscom'
+import { fetchGamePgn, fetchLatestGames, listArchives, UnknownPlayer, type ChesscomGame, type MonthCache } from './chesscom'
 
 const API = 'https://api.chess.com/pub/player/anna_example'
 
@@ -122,8 +122,9 @@ describe('fetchLatestGames', () => {
         eco: 'C50',
         opening: 'Italian Game Giuoco Pianissimo',
         myColor: 'black',
+        player: 'anna_example',
       },
-      { source: 'chesscom', url: drawn.url, playedAt: '2026-11-30T00:53:20.000Z', timeClass: 'rapid', timeControl: '600', result: '1/2-1/2', eco: null, opening: null, myColor: 'white' },
+      { source: 'chesscom', url: drawn.url, playedAt: '2026-11-30T00:53:20.000Z', timeClass: 'rapid', timeControl: '600', result: '1/2-1/2', eco: null, opening: null, myColor: 'white', player: 'anna_example' },
     ])
   })
 
@@ -158,5 +159,34 @@ describe('fetchLatestGames', () => {
     const quiet = server({ [`${API}/games/2026/12`]: { games: [game(1)] } })
     await expect(fetchLatestGames('anna_example', ['2026/12'], { count: 50, blitz: false }, { fetcher: quiet.fetcher, signal: stop.signal })).rejects.toThrow()
     expect(quiet.asked).toEqual([])
+  })
+})
+
+describe('fetchGamePgn', () => {
+  const wanted = game(Date.UTC(2026, 11, 1, 0, 30) / 1000, { pgn: '1. d4 d5' })
+  const line = { url: wanted.url!, playedAt: '2026-12-01T00:30:00.000Z' }
+
+  it('reads the month the game ended in once, however many of its games are asked for', async () => {
+    const other = game(Date.UTC(2026, 11, 2) / 1000, { pgn: '1. c4' })
+    const { fetcher, asked } = server({ [`${API}/games/2026/12`]: { games: [wanted, other] } })
+    const cache: MonthCache = new Map()
+    expect(await fetchGamePgn('Anna_Example', line, cache, { fetcher })).toBe('1. d4 d5')
+    expect(await fetchGamePgn('anna_example', { url: other.url!, playedAt: '2026-12-02T00:00:00.000Z' }, cache, { fetcher })).toBe('1. c4')
+    expect(asked).toEqual([`${API}/games/2026/12`])
+  })
+
+  it('looks in the months beside it, and gives nothing for a game the site no longer returns', async () => {
+    const november = server({ [`${API}/games/2026/12`]: { games: [] }, [`${API}/games/2026/11`]: { games: [wanted] } })
+    expect(await fetchGamePgn('anna_example', line, new Map(), { fetcher: november.fetcher })).toBe('1. d4 d5')
+
+    // A month the site does not have answers 404.
+    const gone = server({ [`${API}/games/2026/12`]: { games: [] } })
+    expect(await fetchGamePgn('anna_example', line, new Map(), { fetcher: gone.fetcher })).toBeNull()
+    expect(gone.asked).toEqual([`${API}/games/2026/12`, `${API}/games/2026/11`, `${API}/games/2027/01`])
+  })
+
+  it('fails when the site cannot be read', async () => {
+    const { fetcher } = server({ [`${API}/games/2026/12`]: 503 })
+    await expect(fetchGamePgn('anna_example', line, new Map(), { fetcher })).rejects.toThrow('503')
   })
 })

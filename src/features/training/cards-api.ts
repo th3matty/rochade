@@ -22,8 +22,11 @@ export type Card = CardState & {
   lead_uci: string | null
 }
 
-/** `game_id` is set for a card made from a mistake in a game, so the card goes when the game does. */
-export type NewCard = Pick<Card, 'ref_id' | 'fen' | 'answer' | 'lead_fen' | 'lead_uci'> & { game_id?: string }
+/**
+ * `game_id` is set for a card made from a mistake in a library game, so the card goes when the
+ * game does. `online_game_id` is the line of a fetched game the card came from.
+ */
+export type NewCard = Pick<Card, 'ref_id' | 'fen' | 'answer' | 'lead_fen' | 'lead_uci'> & { game_id?: string; online_game_id?: string }
 
 const CARD_COLUMNS =
   'id, kind, ref_id, fen, answer, lead_fen, lead_uci, due, stability, difficulty, scheduled_days, learning_steps, state, reps, lapses, last_review'
@@ -52,13 +55,14 @@ export function useLearnedRefs() {
   return useQuery({ queryKey: ['cards', 'refs'], queryFn: learnedRefs })
 }
 
-/** Adds new cards, due at once. A card that already exists keeps its schedule. */
-export async function insertCards(kind: CardKind, cards: NewCard[]): Promise<void> {
-  if (cards.length === 0) return
+/** Adds new cards, due at once, and returns how many were new. A card that already exists keeps its schedule. */
+export async function insertCards(kind: CardKind, cards: NewCard[]): Promise<number> {
+  if (cards.length === 0) return 0
   const now = new Date()
   const rows = cards.map((card) => ({ kind, ...card, ...newCardState(now) }))
-  const { error } = await requireSupabase().from('cards').upsert(rows, { onConflict: 'user_id,kind,ref_id', ignoreDuplicates: true })
+  const { data, error } = await requireSupabase().from('cards').upsert(rows, { onConflict: 'user_id,kind,ref_id', ignoreDuplicates: true }).select('id')
   if (error) throw error
+  return data.length
 }
 
 export function useCreateCards(kind: CardKind = 'repertoire') {

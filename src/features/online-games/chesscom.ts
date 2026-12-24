@@ -24,6 +24,8 @@ export type OnlineGame = {
   eco: string | null
   opening: string | null
   myColor: Color
+  /** The name the game was fetched under, in lower case. */
+  player: string
 }
 
 /** How many games, counted over all chosen time controls, and whether blitz is one of them. */
@@ -111,6 +113,7 @@ function line(game: ChesscomGame, name: string, classes: Set<string>): OnlineGam
     eco: game.pgn?.match(/\[ECO "([A-E]\d\d)"\]/)?.[1] ?? null,
     opening: opening(game.eco),
     myColor: white === name ? 'white' : 'black',
+    player: name,
   }
 }
 
@@ -136,4 +139,40 @@ export async function fetchLatestGames(
     found.push(...lines.sort((a, b) => (a.playedAt < b.playedAt ? 1 : -1)))
   }
   return found.slice(0, choice.count)
+}
+
+/** The months already read while looking for games, so that games of one month cost one request. */
+export type MonthCache = Map<string, ChesscomGame[]>
+
+const monthOf = (date: Date) => `${date.getUTCFullYear()}/${String(date.getUTCMonth() + 1).padStart(2, '0')}`
+
+/**
+ * The PGN of one game, read again from the site: Chess.com serves a game only as part of the
+ * month of one of its players. Null when the site no longer returns the game. The month is the
+ * one the game ended in; where the site draws the line between two months differently, the
+ * months beside it are tried.
+ */
+export async function fetchGamePgn(player: string, game: { url: string; playedAt: string }, cache: MonthCache, options: Options = {}): Promise<string | null> {
+  const name = cleanName(player)
+  const ended = new Date(game.playedAt)
+  const beside = (months: number) => monthOf(new Date(Date.UTC(ended.getUTCFullYear(), ended.getUTCMonth() + months, 1)))
+  for (const month of [monthOf(ended), beside(-1), beside(1)]) {
+    let games = cache.get(month)
+    if (!games) {
+      try {
+        const body = (await read(`${API}/${name}/games/${month}`, options)) as { games?: ChesscomGame[] }
+        games = Array.isArray(body.games) ? body.games : []
+      } catch (error) {
+        // A month the site does not have holds no games; any other failure is one.
+        if (!(error instanceof UnknownPlayer)) throw error
+        games = []
+      }
+      // Two months are enough for games read newest first; a month can weigh megabytes.
+      if (cache.size >= 2) cache.delete(cache.keys().next().value!)
+      cache.set(month, games)
+    }
+    const found = games.find((item) => item.url === game.url)
+    if (found) return typeof found.pgn === 'string' && found.pgn ? found.pgn : null
+  }
+  return null
 }
