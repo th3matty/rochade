@@ -127,6 +127,7 @@ describe('fetchLichessGames', () => {
           fen: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3',
           answer: 'g6',
           played: 'Nf6',
+          also: [],
           lead_fen: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3',
           lead_uci: 'f1c4',
         },

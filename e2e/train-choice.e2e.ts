@@ -65,3 +65,26 @@ test('without a connection a card from a game still says what was played and nam
   await move(page, 'e2', 'e4')
   await expect(page.getByTestId('train-origin').getByRole('link')).toHaveAttribute('href', 'https://lichess.org/abcd1234')
 })
+
+test('a card from a game accepts a move as good as the first choice, and then shows the first choice', async ({ page, db }) => {
+  const [two, one] = db.seed('cards', [
+    card('game', new Date(Date.now() - 2 * HOUR), { played: 'a3', also: ['d4'] }),
+    // A card from before the other good moves were kept has its one answer.
+    card('game', new Date(Date.now() - HOUR), { fen: AFTER_E4, answer: 'e5' }),
+  ])
+
+  await page.goto('/train')
+  const panel = page.getByTestId('train')
+  await expect(panel.getByRole('status')).toHaveText('You played a3 here. Find the better move.')
+  await move(page, 'd2', 'd4')
+  await expect(panel.getByRole('status')).toHaveText("Correct, that is as good. The engine's first choice is e4.")
+
+  await expect(panel.getByRole('status')).toHaveText('Black to move: find a better move than the one played in your game.')
+  await move(page, 'd7', 'd5', 'black')
+  await expect(panel.getByRole('alert')).toHaveText('Not this one. The engine prefers e5: play it.')
+  await move(page, 'e7', 'e5', 'black')
+  await expect(panel.getByRole('status')).toHaveText('Correct.')
+
+  // The move that was as good counts as known, the other card as missed.
+  await expect.poll(() => db.rows('review_logs').map((log) => [log.card_id, log.rating])).toEqual([[two.id, 3], [one.id, 1]])
+})

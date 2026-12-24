@@ -51,7 +51,10 @@ describe('resolveBuild', () => {
 describe('parseInfo', () => {
   it('reads depth, score and line', () => {
     const line = 'info depth 18 seldepth 24 multipv 1 score cp 31 nodes 9 nps 9 time 9 pv e2e4 e7e5 g1f3'
-    expect(parseInfo(line)).toEqual({ depth: 18, score: { type: 'cp', value: 31 }, pv: ['e2e4', 'e7e5', 'g1f3'] })
+    expect(parseInfo(line)).toEqual({ depth: 18, score: { type: 'cp', value: 31 }, pv: ['e2e4', 'e7e5', 'g1f3'], line: 1 })
+    // With several lines asked for, each says which one it is.
+    expect(parseInfo('info depth 16 multipv 3 score cp -12 pv d2d4')?.line).toBe(3)
+    expect(parseInfo('info depth 16 score cp 0 pv d2d4')?.line).toBe(1)
   })
 
   it('reads mate scores', () => {

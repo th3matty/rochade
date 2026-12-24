@@ -72,6 +72,8 @@ function Train() {
   const [rated, setRated] = useState<Set<string>>(() => new Set())
   /** The card answered last, when it came from a game: the line under the next card names that game. */
   const [last, setLast] = useState<Card | null>(null)
+  /** The answer just given was not the engine's first choice but as good. */
+  const [other, setOther] = useState(false)
 
   const session = (kind: Choice, cards: Card[]) => cards.filter((card) => takes(kind, card) && !rated.has(card.id)).slice(0, SESSION_SIZE).map((card) => ({ card, retry: false }))
   if (queue === null && due.data) setQueue(session(choice, due.data.cards))
@@ -145,7 +147,10 @@ function Train() {
 
   function onMove(from: string, to: string, promotion?: PromotionPiece) {
     if (!item || !card || phase !== 'ask') return
-    const correct = playMove(card.fen, from, to, promotion)?.san === card.answer
+    const san = playMove(card.fen, from, to, promotion)?.san
+    // A card from a game also accepts the moves about as good as the engine's first choice.
+    const correct = san !== undefined && (san === card.answer || (card.also ?? []).includes(san))
+    setOther(correct && san !== card.answer)
     if (!item.retry && !missed) {
       // Only the first attempt counts for the schedule.
       reviewCard.mutate({ card, rating: correct ? 'good' : 'again' })
@@ -219,7 +224,7 @@ function Train() {
         <section className="flex flex-col gap-2 rounded-lg border p-4 text-sm" data-testid="train">
           <p className="text-muted-foreground">{t('train.left', { count: queue?.length ?? 0 })}</p>
           <p className="font-medium" role="status">
-            {phase === 'solved' ? t('train.correct') : card.kind === 'game' && card.played ? t('train.playedHere', { move: card.played }) : t(`${ASK[card.kind]}.${side}`)}
+            {phase === 'solved' ? (other ? t('train.alsoGood', { move: card.answer }) : t('train.correct')) : card.kind === 'game' && card.played ? t('train.playedHere', { move: card.played }) : t(`${ASK[card.kind]}.${side}`)}
           </p>
           {missed && phase === 'ask' ? <p role="alert" className="text-destructive">{t(WRONG[card.kind], { move: card.answer })}</p> : null}
           {offline ? <p className="text-muted-foreground" data-testid="train-offline">{t('train.offline')}</p> : null}

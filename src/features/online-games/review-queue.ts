@@ -9,7 +9,7 @@ import { scoreForWhite } from '@/features/engine/uci'
 import { detectBuild } from '@/features/engine/use-analysis'
 import { insertCards } from '@/features/training/cards-api'
 import { fetchGamePgn, type MonthCache } from './chesscom'
-import { chooseCards, positionRef, readGameLine, type Found, type GameLine } from './game-cards'
+import { ALSO_LINES, alsoGood, chooseCards, positionRef, readGameLine, type Found, type GameLine } from './game-cards'
 import { fetchLichessPgn } from './lichess'
 import { ONLINE_GAMES_KEY, saveReview, type OnlineGameLine, type ReviewOutcome } from './online-games-api'
 
@@ -93,7 +93,7 @@ async function readPgn(game: OnlineGameLine, months: MonthCache): Promise<string
 async function recordReview(queryClient: QueryClient, id: string, found: Found | null): Promise<void> {
   let outcome: ReviewOutcome = null
   if (found) {
-    const rows = await Promise.all(found.cards.map(async ({ position, ...card }) => ({ ...card, ref_id: await positionRef(position), online_game_id: id })))
+    const rows = await Promise.all(found.cards.map(async ({ position, also, ...card }) => ({ ...card, ...(also.length > 0 ? { also } : {}), ref_id: await positionRef(position), online_game_id: id })))
     outcome = { ...found.marks, cards: await insertCards('game', rows) }
   }
   const saved = await saveReview(id, outcome)
@@ -147,6 +147,12 @@ async function run(queryClient: QueryClient, running: Engine): Promise<void> {
       if (line) {
         step = 'engine'
         found = chooseCards(line, await evaluate(running, line), game.myColor)
+        // In a card's position the engine looks at several moves: each about as good as the best is accepted in training.
+        for (const card of found.cards) {
+          const lines = await running.evaluateLines(card.fen, REVIEW_DEPTH, ALSO_LINES)
+          if (engine !== running) throw new Stopped()
+          card.also = alsoGood(card.fen, lines, card.answer, card.played)
+        }
       }
       step = 'store'
       await recordReview(queryClient, game.id, found)

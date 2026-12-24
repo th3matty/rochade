@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlyEval } from '@/features/analysis/review'
-import { chooseCards, positionKey, positionRef, readGameLine } from './game-cards'
+import { alsoGood, chooseCards, positionKey, positionRef, readGameLine } from './game-cards'
 
 /** Evaluations from White's point of view in centipawns; `best` per position where given as [cp, move]. */
 function evals(...values: (number | [number, string])[]): PlyEval[] {
@@ -37,7 +37,7 @@ describe('chooseCards', () => {
     const review = evals(20, 20, 20, -40, -40, [-40, 'g7g6'], 900, 900)
     const { marks, cards } = chooseCards(line, review, 'black')
     expect(marks).toEqual({ inaccuracies: 0, mistakes: 0, blunders: 1 })
-    expect(cards).toEqual([{ position: positionKey(line.fens[5]), fen: line.fens[5], answer: 'g6', played: 'Nf6', lead_fen: line.fens[4], lead_uci: 'f1c4' }])
+    expect(cards).toEqual([{ position: positionKey(line.fens[5]), fen: line.fens[5], answer: 'g6', played: 'Nf6', also: [], lead_fen: line.fens[4], lead_uci: 'f1c4' }])
   })
 
   it('counts only the moves of the own side, and an inaccuracy gets no card', () => {
@@ -86,7 +86,7 @@ describe('chooseCards', () => {
 
   it('gives the first move of a game no lead-in', () => {
     const review = evals([20, 'e2e4'], -200)
-    expect(chooseCards(readGameLine('1. g4')!, review, 'white').cards).toEqual([{ position: positionKey(line.fens[0]), fen: line.fens[0], answer: 'e4', played: 'g4', lead_fen: null, lead_uci: null }])
+    expect(chooseCards(readGameLine('1. g4')!, review, 'white').cards).toEqual([{ position: positionKey(line.fens[0]), fen: line.fens[0], answer: 'e4', played: 'g4', also: [], lead_fen: null, lead_uci: null }])
   })
 })
 
@@ -98,5 +98,33 @@ describe('positionRef', () => {
     expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
     expect(b).toBe(a)
     expect(c).not.toBe(a)
+  })
+})
+
+describe('alsoGood', () => {
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+  const cp = (value: number, move: string) => ({ score: { type: 'cp' as const, value }, pv: [move, 'e7e5'] })
+
+  it('takes every move that keeps about the same share as the best, without the answer', () => {
+    // 30 and 20 centipawns are within two points of the bar of each other; -40 is not.
+    expect(alsoGood(START, [cp(30, 'e2e4'), cp(20, 'd2d4'), cp(-40, 'a2a3')], 'e4', 'h4')).toEqual(['d4'])
+  })
+
+  it('never takes the move that was played, however the engine sees it now', () => {
+    expect(alsoGood(START, [cp(30, 'e2e4'), cp(28, 'h2h4'), cp(25, 'g1f3')], 'e4', 'h4')).toEqual(['Nf3'])
+  })
+
+  it('takes the best line itself when the answer is another move', () => {
+    expect(alsoGood(START, [cp(30, 'd2d4'), cp(29, 'e2e4')], 'e4', null)).toEqual(['d4'])
+  })
+
+  it('treats every forced mate alike, and nothing else as good as one', () => {
+    const mate = (value: number, move: string) => ({ score: { type: 'mate' as const, value }, pv: [move] })
+    expect(alsoGood(START, [mate(2, 'e2e4'), mate(5, 'd2d4'), cp(900, 'g1f3')], 'e4', null)).toEqual(['d4'])
+  })
+
+  it('has nothing to add without lines, and skips a line without a legal move', () => {
+    expect(alsoGood(START, [], 'e4', null)).toEqual([])
+    expect(alsoGood(START, [cp(30, 'e2e4'), cp(30, 'e2e5'), { score: { type: 'cp', value: 30 }, pv: [] }], 'e4', null)).toEqual([])
   })
 })

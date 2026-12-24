@@ -10,19 +10,22 @@ const BEFORE_BLUNDER = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b K
 /**
  * Stands in for the engine: a worker that speaks just enough UCI. It calls every position even
  * and has no move to offer, except the two around Black's blunder: before it Black is fine with
- * g6, after it White mates.
+ * g6, after it White mates. Asked for several lines before the blunder, it has a second move
+ * that is as good: Qe7.
  */
 const ENGINE = `
   const KNOWN = {
-    'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b': 'score cp 0 nodes 1 pv g7g6',
+    'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b': 'multipv 1 score cp 0 nodes 1 pv g7g6|multipv 2 score cp -5 nodes 1 pv d8e7|multipv 3 score cp -90 nodes 1 pv a7a6',
     'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w': 'score mate 1 nodes 1 pv h5f7',
   }
   let fen = ''
+  let lines = 1
   onmessage = ({ data }) => {
     if (data === 'isready') postMessage('readyok')
+    if (data.startsWith('setoption name MultiPV value ')) lines = Number(data.slice(29))
     if (data.startsWith('position fen ')) fen = data.slice(13)
     if (data.startsWith('go')) {
-      postMessage('info depth 16 ' + (KNOWN[fen.split(' ').slice(0, 2).join(' ')] ?? 'score cp 0 nodes 1 pv'))
+      for (const line of (KNOWN[fen.split(' ').slice(0, 2).join(' ')] ?? 'score cp 0 nodes 1 pv').split('|').slice(0, lines)) postMessage('info depth 16 ' + line)
       postMessage('bestmove 0000')
     }
   }
@@ -89,7 +92,8 @@ test('fetched games are reviewed one after the other and own blunders become car
   // The card: the position before the blunder, the better move, the opponent's move as the lead-in, and its game line.
   const cards = db.rows('cards')
   expect(cards).toHaveLength(1)
-  expect(cards[0]).toMatchObject({ kind: 'game', fen: BEFORE_BLUNDER, answer: 'g6', played: 'Nf6', lead_uci: 'f1c4', online_game_id: second.id, state: 0 })
+  // Qe7 keeps about the same share of the bar as g6 and is accepted too; a6 does not.
+  expect(cards[0]).toMatchObject({ kind: 'game', fen: BEFORE_BLUNDER, answer: 'g6', played: 'Nf6', also: ['Qe7'], lead_uci: 'f1c4', online_game_id: second.id, state: 0 })
   expect(cards[0].lead_fen).toBe('r1bqkbnr/pppp1ppp/2n5/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3')
   // The lines record the review; nothing of the evaluations is stored.
   expect(db.rows('online_games').find((row) => row.id === second.id)).toMatchObject({ inaccuracies: 0, mistakes: 0, blunders: 1, cards: 1 })

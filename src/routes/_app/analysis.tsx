@@ -21,7 +21,8 @@ import { colorByName, parseNames, readPlayerNames } from '@/features/games/my-co
 import { useRepertoireBook } from '@/features/repertoire/repertoire-api'
 import { checkRepertoire, type GameStep } from '@/features/repertoire/repertoire-check'
 import { epdOf } from '@/features/repertoire/repertoire-tree'
-import { mistakeCard } from '@/features/games/mistake-card'
+import { mistakeCard, type MistakeCard } from '@/features/games/mistake-card'
+import { findAlsoGood } from '@/features/analysis/also-good'
 import { confirmAction, toast } from '@/lib/feedback'
 import { useCreateCards, useGameCardRefs } from '@/features/training/cards-api'
 
@@ -187,6 +188,15 @@ function Analysis() {
     })
   }
   const addCard = useCreateCards('game')
+  /** True while the engine looks for the moves that are as good as the card's answer. */
+  const [findingAlso, setFindingAlso] = useState(false)
+  async function addMistakeCard(card: MistakeCard) {
+    setFindingAlso(true)
+    // Without the engine the card is made with its one answer.
+    const also = await findAlsoGood(card.fen, card.answer, card.played).catch(() => [] as string[])
+    setFindingAlso(false)
+    addCard.mutate([also.length > 0 ? { ...card, also } : card])
+  }
   const cursorIndex = mainline.indexOf(cursor)
   const cursorMark = reviewed?.marks.get(cursor)
   const cursorCard = useMemo(
@@ -380,7 +390,7 @@ function Analysis() {
                         cardRefs.data.has(cursorCard.ref_id) ? (
                           <span className="text-muted-foreground" role="status">{t('analysis.card.added')}</span>
                         ) : (
-                          <Button size="sm" disabled={addCard.isPending} onClick={() => addCard.mutate([cursorCard])}>
+                          <Button size="sm" disabled={addCard.isPending || findingAlso} onClick={() => void addMistakeCard(cursorCard)}>
                             {t('analysis.card.add')}
                           </Button>
                         )

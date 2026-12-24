@@ -26,14 +26,14 @@ export type Card = CardState & {
  * `game_id` is set for a card made from a mistake in a library game, so the card goes when the
  * game does. `online_game_id` is the line of a fetched game the card came from.
  */
-export type NewCard = Pick<Card, 'ref_id' | 'fen' | 'answer' | 'lead_fen' | 'lead_uci'> & { game_id?: string; online_game_id?: string; /** The move played instead of the answer, for a card from a game. */ played?: string }
+export type NewCard = Pick<Card, 'ref_id' | 'fen' | 'answer' | 'lead_fen' | 'lead_uci'> & { game_id?: string; online_game_id?: string; /** The move played instead of the answer, for a card from a game. */ played?: string; /** Other moves about as good as the answer. */ also?: string[] }
 
 const CARD_COLUMNS =
   'id, kind, ref_id, fen, answer, lead_fen, lead_uci, due, stability, difficulty, scheduled_days, learning_steps, state, reps, lapses, last_review'
 /** The answers of a database that does not have a column yet: PostgREST's and Postgres' own. */
 const NO_COLUMN = new Set(['PGRST204', '42703'])
 /** Where a card from a game came from. */
-const ORIGIN_COLUMNS = 'played, game_id, online_game_id'
+const ORIGIN_COLUMNS = 'played, also, game_id, online_game_id'
 /** False once the database has said that it does not have these columns. */
 let originKnown = true
 // Supabase returns at most 1000 rows per request by default.
@@ -68,8 +68,8 @@ export async function insertCards(kind: CardKind, cards: NewCard[]): Promise<num
   const rows = cards.map((card) => ({ kind, ...card, ...newCardState(now) }))
   const upsert = (list: object[]) => requireSupabase().from('cards').upsert(list, { onConflict: 'user_id,kind,ref_id', ignoreDuplicates: true }).select('id')
   let { data, error } = await upsert(rows)
-  // A database that cannot keep the move that was played yet takes the cards without it.
-  if (error && NO_COLUMN.has(error.code) && rows.some((row) => row.played !== undefined)) ({ data, error } = await upsert(rows.map(({ played: _played, ...row }) => row)))
+  // A database that cannot keep the move that was played or the other good moves yet takes the cards without them.
+  if (error && NO_COLUMN.has(error.code) && rows.some((row) => row.played !== undefined || row.also !== undefined)) ({ data, error } = await upsert(rows.map(({ played: _played, also: _also, ...row }) => row)))
   if (error) throw error
   return data!.length
 }
@@ -242,7 +242,7 @@ export function useReviewCard() {
     mutationFn: async ({ card, rating }: { card: Card; rating: Rating }) => {
       const userId = await currentUser()
       if (!userId) throw new Error('Not signed in')
-      const { id, kind: _kind, ref_id: _ref, fen: _fen, answer: _answer, lead_fen: _leadFen, lead_uci: _leadUci, played: _played, game_id: _gameId, online_game_id: _lineId, game: _game, ...state } = card
+      const { id, kind: _kind, ref_id: _ref, fen: _fen, answer: _answer, lead_fen: _leadFen, lead_uci: _leadUci, played: _played, also: _also, game_id: _gameId, online_game_id: _lineId, game: _game, ...state } = card
       const next = review(state, rating, new Date())
       const entry: OutboxEntry = { id: crypto.randomUUID(), card_id: id, state: next.card, log: next.log }
       writeOutbox(userId, [...readOutbox(userId), entry])

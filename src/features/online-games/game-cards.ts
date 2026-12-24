@@ -1,6 +1,6 @@
 import { markMoves, type Mark, type PlyEval } from '@/features/analysis/review'
 import { lineToSan, parsePgnTree, type Color } from '@/features/board/position'
-import { whiteShare } from '@/features/engine/uci'
+import { whiteShare, type Score } from '@/features/engine/uci'
 
 /** Pure logic for the review of a fetched game: its main line, and which own mistakes become cards. */
 
@@ -42,6 +42,8 @@ export type CardChoice = {
   answer: string
   /** The move that was played instead. */
   played: string
+  /** Other moves about as good as the answer; training accepts them too. */
+  also: string[]
   /** The position one move earlier and the opponent's move from it. */
   lead_fen: string | null
   lead_uci: string | null
@@ -81,9 +83,34 @@ export function chooseCards(line: GameLine, evals: PlyEval[], myColor: Color, ju
     const position = positionKey(line.fens[index])
     if (seen.has(position)) return
     seen.add(position)
-    cards.push({ position, fen: line.fens[index], answer, played: line.moves[index].san, lead_fen: index > 0 ? line.fens[index - 1] : null, lead_uci: index > 0 ? line.moves[index - 1].uci : null })
+    cards.push({ position, fen: line.fens[index], answer, played: line.moves[index].san, also: [], lead_fen: index > 0 ? line.fens[index - 1] : null, lead_uci: index > 0 ? line.moves[index - 1].uci : null })
   })
   return { marks, cards }
+}
+
+/** How many lines the engine searches in a card's position to find the moves that are as good. */
+export const ALSO_LINES = 4
+/** A move counts as about as good as the best when it keeps the mover's share of the evaluation bar within this much of it. */
+export const ALSO_MARGIN = 0.02
+/** What the cards table takes at most. */
+const ALSO_MOST = 5
+
+/**
+ * The moves about as good as the best in a card's position, in SAN, from the engine's lines
+ * there (first choice first, each scored for the side to move). The card's answer is not among
+ * them, and neither is the move that was played: it was judged a mistake.
+ */
+export function alsoGood(fen: string, lines: { score: Score; pv: string[] }[], answer: string, played: string | null): string[] {
+  const best = lines.at(0)
+  if (!best) return []
+  const also: string[] = []
+  for (const line of lines) {
+    // The share of the bar is the mover's here, as the scores are the mover's.
+    if (whiteShare(best.score) - whiteShare(line.score) > ALSO_MARGIN) continue
+    const san = line.pv.length > 0 ? lineToSan(fen, [line.pv[0]]).at(0) : undefined
+    if (san && san !== answer && san !== played && !also.includes(san)) also.push(san)
+  }
+  return also.slice(0, ALSO_MOST)
 }
 
 /**

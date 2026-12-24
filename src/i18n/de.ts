@@ -425,6 +425,7 @@ export const de: Translation = {
     wrongGame: 'Nicht dieser. Die Engine zieht {{move}} vor: Spiel ihn.',
     wrongSolution: 'Nicht dieser. Die Lösung beginnt mit {{move}}: Spiel ihn.',
     correct: 'Richtig.',
+    alsoGood: 'Richtig, das ist genauso gut. Die erste Wahl der Engine ist {{move}}.',
     playedHere: 'Du hast hier {{move}} gespielt. Finde den besseren Zug.',
     lastFrom: 'Letzte Karte: aus deiner Partie vom {{date}} auf {{site}}',
     lastFromLibrary: 'Letzte Karte: aus einer Partie deiner Bibliothek',

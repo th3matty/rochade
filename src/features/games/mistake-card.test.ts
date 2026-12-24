@@ -41,6 +41,7 @@ describe('mistakeCard', () => {
       game_id: GAME,
       fen: tree.nodes[mainline[5]].fen,
       answer: 'g6',
+      played: 'Nf6',
       lead_fen: tree.nodes[mainline[4]].fen,
       lead_uci: 'f1c4',
     })

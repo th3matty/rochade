@@ -53,6 +53,8 @@ export type EngineInfo = {
   score: Score
   /** Principal variation in UCI notation, e.g. ["e2e4", "e7e5"]. */
   pv: string[]
+  /** Which of the engine's lines this is when it searches several: 1 is its first choice. */
+  line: number
 }
 
 /** Parses a UCI "info" line that carries a score and a line of play; returns null for all others. */
@@ -70,7 +72,9 @@ export function parseInfo(line: string): EngineInfo | null {
   const value = Number(tokens[scoreAt + 2])
   if (!Number.isFinite(depth) || !Number.isFinite(value)) return null
   if (type !== 'cp' && type !== 'mate') return null
-  return { depth, score: { type, value }, pv: tokens.slice(pvAt + 1) }
+  const lineAt = tokens.indexOf('multipv')
+  const which = lineAt >= 0 && lineAt < scoreAt ? Number(tokens[lineAt + 1]) || 1 : 1
+  return { depth, score: { type, value }, pv: tokens.slice(pvAt + 1), line: which }
 }
 
 /** Converts a score to White's point of view. */

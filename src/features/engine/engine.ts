@@ -10,6 +10,8 @@ const SEARCH_DEPTH = 24
 type Request = {
   fen: string
   depth: number
+  /** How many lines the engine reports ("MultiPV"); one unless said otherwise. */
+  lines?: number
   onInfo: (info: EngineInfo) => void
   /** Called once: true when the search ran to its end, false when it was replaced or stopped. */
   onDone?: (completed: boolean) => void
@@ -55,7 +57,18 @@ export class Engine {
   evaluate(fen: string, depth: number): Promise<EngineInfo | null> {
     return new Promise((resolve) => {
       let last: EngineInfo | null = null
-      this.request({ fen, depth, onInfo: (info) => (last = info), onDone: (completed) => resolve(completed ? last : null) })
+      this.request({ fen, depth, onInfo: (info) => (last = info.line === 1 ? info : last), onDone: (completed) => resolve(completed ? last : null) })
+    })
+  }
+
+  /**
+   * Searches a position to a fixed depth with several lines and resolves with the final result
+   * of each, the engine's first choice first. Empty when the search was replaced or stopped.
+   */
+  evaluateLines(fen: string, depth: number, lines: number): Promise<EngineInfo[]> {
+    return new Promise((resolve) => {
+      const last = new Map<number, EngineInfo>()
+      this.request({ fen, depth, lines, onInfo: (info) => last.set(info.line, info), onDone: (completed) => resolve(completed ? [...last.values()].sort((a, b) => a.line - b.line) : []) })
     })
   }
 
@@ -94,6 +107,7 @@ export class Engine {
     this.queued = null
     this.active = request
     this.searching = true
+    this.send(`setoption name MultiPV value ${request.lines ?? 1}`)
     this.send(`position fen ${request.fen}`)
     this.send(`go depth ${request.depth}`)
   }

@@ -10,6 +10,8 @@ export type MistakeCard = {
   /** The position before the mistake, and the engine's move there in SAN. */
   fen: string
   answer: string
+  /** The move that was played instead. */
+  played: string
   /** The position one move earlier and the opponent's move from it, so a drill can play it out. */
   lead_fen: string | null
   lead_uci: string | null
@@ -36,13 +38,14 @@ export function mistakeCard(gameId: string, tree: GameTree, mainline: number[], 
   const best = evals[index - 1]?.best
   if (!best) return null
   const answer = lineToSan(before.fen, [best]).at(0)
-  if (!answer || answer === played.san) return null
+  if (!answer || !played.san || answer === played.san) return null
   const lead = index >= 2 ? tree.nodes[mainline[index - 2]] : null
   return {
     ref_id: mistakeRef(gameId, played.ply),
     game_id: gameId,
     fen: before.fen,
     answer,
+    played: played.san,
     lead_fen: lead ? lead.fen : null,
     lead_uci: lead && before.from && before.to && before.id !== ROOT ? `${before.from}${before.to}` : null,
   }

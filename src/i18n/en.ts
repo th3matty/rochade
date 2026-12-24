@@ -423,6 +423,7 @@ export const en = {
     wrongGame: 'Not this one. The engine prefers {{move}}: play it.',
     wrongSolution: 'Not this one. The solution starts with {{move}}: play it.',
     correct: 'Correct.',
+    alsoGood: 'Correct, that is as good. The engine\'s first choice is {{move}}.',
     playedHere: 'You played {{move}} here. Find the better move.',
     lastFrom: 'Last card: from your game of {{date}} on {{site}}',
     lastFromLibrary: 'Last card: from a game in your library',

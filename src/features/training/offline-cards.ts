@@ -13,6 +13,8 @@ export type StoredCard = CardState & { id: string; kind: string; ref_id: string;
 export type CardOrigin = {
   /** The move that was played instead of the answer. */
   played?: string | null
+  /** Other moves that are accepted as the answer. */
+  also?: string[] | null
   /** The game in the library the card was made from. */
   game_id?: string | null
   online_game_id?: string | null
