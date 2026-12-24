@@ -17,7 +17,7 @@ import { Switch } from '@/components/ui/switch'
 import { savePlayerNames, useAccountVersion } from '@/features/account/account-sync'
 import { useAuth } from '@/features/auth/auth-context'
 import { readPlayerNames } from '@/features/games/my-color'
-import { ChesscomSettings } from '@/features/online-games/chesscom-settings'
+import { SiteSettings } from '@/features/online-games/site-settings'
 import { setTheme, THEMES, useTheme } from '@/lib/theme'
 
 export const Route = createFileRoute('/_app/settings')({ component: Settings })
@@ -141,12 +141,13 @@ function Settings() {
         </div>
         <NamesInput key={synced} />
       </section>
-      <section className="flex flex-col gap-2 rounded-lg border p-4">
+      <section className="flex flex-col gap-3 rounded-lg border p-4">
         <div>
-          <h2 className="text-sm font-medium">{t('settings.chesscom.title')}</h2>
-          <p className="text-sm text-muted-foreground">{t('settings.chesscom.intro')}</p>
+          <h2 className="text-sm font-medium">{t('settings.sites.title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('settings.sites.intro')}</p>
         </div>
-        <ChesscomSettings key={synced} />
+        <SiteSettings key={`chesscom-${synced}`} site="chesscom" />
+        <SiteSettings key={`lichess-${synced}`} site="lichess" />
       </section>
       <section className="flex flex-col gap-3 rounded-lg border p-4">
         <div>

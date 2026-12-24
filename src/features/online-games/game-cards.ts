@@ -1,4 +1,4 @@
-import { markMoves, type PlyEval } from '@/features/analysis/review'
+import { markMoves, type Mark, type PlyEval } from '@/features/analysis/review'
 import { lineToSan, parsePgnTree, type Color } from '@/features/board/position'
 import { whiteShare } from '@/features/engine/uci'
 
@@ -46,6 +46,8 @@ export type CardChoice = {
 }
 
 export type OwnMarks = { inaccuracies: number; mistakes: number; blunders: number }
+/** What a review finds in the moves of one side. */
+export type Found = { marks: OwnMarks; cards: CardChoice[] }
 
 /** The same position reached in two games, or twice in one, is one card. */
 export function positionKey(fen: string): string {
@@ -56,13 +58,14 @@ export function positionKey(fen: string): string {
  * Judges the moves of `myColor` from the evaluations of the main line (one per position).
  * A mistake or blunder becomes a card unless the position was decided before the move (a
  * blunder from a won position still counts), the engine has no other move to offer, or the
- * position already gave a card in this game.
+ * position already gave a card in this game. `judged` gives the marks of an analysis made
+ * elsewhere, one per move; without it the moves are marked from the evaluations.
  */
-export function chooseCards(line: GameLine, evals: PlyEval[], myColor: Color): { marks: OwnMarks; cards: CardChoice[] } {
+export function chooseCards(line: GameLine, evals: PlyEval[], myColor: Color, judged: (Mark | null)[] = markMoves(evals, line.firstPly)): Found {
   const marks: OwnMarks = { inaccuracies: 0, mistakes: 0, blunders: 0 }
   const cards: CardChoice[] = []
   const seen = new Set<string>()
-  markMoves(evals, line.firstPly).forEach((mark, index) => {
+  judged.forEach((mark, index) => {
     const whiteMoved = (line.firstPly + index) % 2 === 1
     if (!mark || whiteMoved !== (myColor === 'white')) return
     marks[mark === 'inaccuracy' ? 'inaccuracies' : mark === 'mistake' ? 'mistakes' : 'blunders'] += 1

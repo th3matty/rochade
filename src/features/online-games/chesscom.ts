@@ -12,7 +12,7 @@ export type TimeClass = 'rapid' | 'daily' | 'blitz' | 'classical' | 'corresponde
 
 /** What is kept of a fetched game: one line, without the moves. */
 export type OnlineGame = {
-  source: 'chesscom' | 'lichess'
+  source: Site
   /** The game on its site. */
   url: string
   /** When the game ended, as an ISO time. */
@@ -50,6 +50,11 @@ type Options = { fetcher?: Fetcher; signal?: AbortSignal }
 
 /** The site does not know the name. */
 export class UnknownPlayer extends Error {}
+/** The site answered "too many requests"; both sites ask to wait a minute then. */
+export class TooManyRequests extends Error {}
+
+export const SITE_NAME = { chesscom: 'Chess.com', lichess: 'Lichess' } as const
+export type Site = keyof typeof SITE_NAME
 
 const API = 'https://api.chess.com/pub/player'
 const GAME_PAGE = 'https://www.chess.com/'
@@ -67,6 +72,7 @@ async function read(url: string, { fetcher = fetch, signal }: Options): Promise<
   signal?.throwIfAborted()
   const response = await fetcher(url, { cache: 'no-cache', signal })
   if (response.status === 404) throw new UnknownPlayer(url)
+  if (response.status === 429) throw new TooManyRequests(url)
   if (!response.ok) throw new Error(`Chess.com answered ${response.status} for ${url}`)
   return response.json()
 }

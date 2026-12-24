@@ -20,6 +20,7 @@ const OWNER_KEY = 'rochade.account'
 const TEXTS = {
   names: { key: 'rochade.names', column: 'player_names' },
   chesscom: { key: 'rochade.chesscom', column: 'chesscom_username' },
+  lichess: { key: 'rochade.lichess', column: 'lichess_username' },
 } as const
 export type AccountText = keyof typeof TEXTS
 const unsentKey = (text: AccountText) => `${TEXTS[text].key}.unsent`
@@ -148,6 +149,7 @@ export async function syncAccount(userId: string): Promise<void> {
     ['player names', (id: string) => syncText(id, 'names')],
     // Each text is asked for by itself: a database without the newer column still syncs the others.
     ['Chess.com username', (id: string) => syncText(id, 'chesscom')],
+    ['Lichess username', (id: string) => syncText(id, 'lichess')],
     ['lesson progress', syncLessons],
   ] as const
   for (const [what, run] of parts) {

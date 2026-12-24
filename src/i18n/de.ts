@@ -160,7 +160,7 @@ export const de: Translation = {
     opening: 'Eröffnung',
     tabs: { online: 'Online-Partien', library: 'Bibliothek', openings: 'Eröffnungen' },
     online: {
-      empty: 'Noch keine Partien abgerufen. Trage in den Einstellungen deinen Chess.com-Benutzernamen ein, um deine letzten Partien abzurufen.',
+      empty: 'Noch keine Partien abgerufen. Trage in den Einstellungen deinen Benutzernamen bei Chess.com oder Lichess ein, um deine letzten Partien abzurufen.',
       toSettings: 'Zu den Einstellungen',
       color: { white: 'Du hattest Weiß', black: 'Du hattest Schwarz' },
       won: 'Gewonnen',
@@ -493,15 +493,17 @@ export const de: Translation = {
       intro: 'Die Namen, unter denen du spielst, durch Kommas getrennt. Importierte Partien erkennen daran, welche Seite du hattest. Sie werden mit deinem Konto gespeichert.',
       placeholder: 'z. B. Anna Schmidt, anna_chess',
     },
-    chesscom: {
-      title: 'Chess.com-Benutzername',
-      intro: 'Unter diesem Namen werden deine letzten Partien von Chess.com abgerufen; eine Anmeldung ist nicht nötig. Gespeichert wird nur eine Zeile pro Partie, nicht die Züge. Der Name wird mit deinem Konto gespeichert.',
+    sites: {
+      title: 'Partien von Chess.com und Lichess',
+      intro: 'Deine letzten Partien werden unter deinem dortigen Namen von der Seite abgerufen; eine Anmeldung ist nicht nötig. Gespeichert wird nur eine Zeile pro Partie, nicht die Züge. Die Namen werden mit deinem Konto gespeichert.',
+      name: '{{site}}-Benutzername',
       placeholder: 'z. B. anna_chess',
       fetch: 'Partien abrufen',
       checking: 'Prüfe…',
       error: {
-        unknown: 'Chess.com kennt keinen Spieler namens „{{name}}“.',
-        fetch: 'Die Partien konnten nicht von Chess.com abgerufen werden. Versuche es später noch einmal.',
+        unknown: '{{site}} kennt keinen Spieler namens „{{name}}“.',
+        busy: '{{site}} meldet „zu viele Anfragen“. Warte eine Minute und versuche es dann noch einmal.',
+        fetch: 'Die Partien konnten nicht von {{site}} abgerufen werden. Versuche es später noch einmal.',
         store: 'Die Partien wurden abgerufen, konnten aber nicht gespeichert werden.',
       },
       none: 'Keine Partien mit den gewählten Bedenkzeiten gefunden.',
@@ -509,13 +511,14 @@ export const de: Translation = {
       toGames: 'Zu den Partien',
       dialog: {
         title: 'Partien von {{name}} abrufen',
-        intro: 'Schnellschach- und tägliche Partien werden übernommen, die neuesten zuerst. Bullet und Schachvarianten bleiben außen vor. Früher abgerufene Partien bleiben erhalten.',
+        kinds: { chesscom: 'Schnellschach- und tägliche Partien', lichess: 'Schnellschach-, klassische und Fernschachpartien' },
+        intro: '{{kinds}} werden übernommen, die neuesten zuerst. Bullet und Schachvarianten bleiben außen vor. Früher abgerufene Partien bleiben erhalten.',
         count: 'Wie viele Partien',
         last: 'Die letzten {{count}}',
         blitz: 'Blitzpartien einbeziehen',
         start: 'Abrufen',
         starting: 'Beginne…',
-        progress: 'Lese {{month}}: {{found}} von {{count}} Partien gefunden.',
+        progress: 'Lese {{from}}: {{found}} von {{count}} Partien gefunden.',
       },
     },
     engine: {

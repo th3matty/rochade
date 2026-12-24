@@ -5,12 +5,11 @@ import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { MARK_GLYPH } from '@/features/analysis/review'
+import { SITE_NAME } from './chesscom'
 import type { OnlineGameLine } from './online-games-api'
 import { useOnlineGames } from './online-games-api'
 import { pauseReviewQueue, startReviewQueue, useReviewQueue, waiting } from './review-queue'
 import { readTimeControl } from './time-control'
-
-const SITE = { chesscom: 'Chess.com', lichess: 'Lichess' } as const
 
 function outcome(game: OnlineGameLine): 'won' | 'lost' | 'draw' {
   if (game.result === '1/2-1/2') return 'draw'
@@ -108,7 +107,7 @@ export function OnlineGameList() {
               <span className={result === 'won' ? 'font-medium' : result === 'lost' ? 'text-destructive' : 'text-muted-foreground'}>{t(`games.online.${result}`)}</span>
             </span>
             <a href={game.url} target="_blank" rel="noopener noreferrer" className="ml-auto flex shrink-0 items-center gap-1 font-medium hover:underline sm:order-last sm:ml-0">
-              {SITE[game.source]}
+              {SITE_NAME[game.source]}
               <ExternalLinkIcon className="size-3.5" aria-hidden />
               <span className="sr-only">{t('games.online.newTab')}</span>
             </a>

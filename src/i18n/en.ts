@@ -158,7 +158,7 @@ export const en = {
     opening: 'Opening',
     tabs: { online: 'Online games', library: 'Library', openings: 'Openings' },
     online: {
-      empty: 'No games fetched yet. Enter your Chess.com username in the settings to fetch your latest games.',
+      empty: 'No games fetched yet. Enter your Chess.com or Lichess username in the settings to fetch your latest games.',
       toSettings: 'To the settings',
       color: { white: 'You had White', black: 'You had Black' },
       won: 'Won',
@@ -491,15 +491,17 @@ export const en = {
       intro: 'The names you play under, separated by commas. Imported games use them to tell which side was yours. They are saved with your account.',
       placeholder: 'e.g. Anna Schmidt, anna_chess',
     },
-    chesscom: {
-      title: 'Chess.com username',
-      intro: 'Your latest games are fetched from Chess.com by this name; no login is needed. Only one line per game is stored, not the moves. The name is saved with your account.',
+    sites: {
+      title: 'Games from Chess.com and Lichess',
+      intro: 'Your latest games are fetched from the site by your name there; no login is needed. Only one line per game is stored, not the moves. The names are saved with your account.',
+      name: '{{site}} username',
       placeholder: 'e.g. anna_chess',
       fetch: 'Fetch games',
       checking: 'Checking…',
       error: {
-        unknown: 'Chess.com does not know a player named "{{name}}".',
-        fetch: 'The games could not be fetched from Chess.com. Try again later.',
+        unknown: '{{site}} does not know a player named "{{name}}".',
+        busy: '{{site}} answers "too many requests". Wait a minute, then try again.',
+        fetch: 'The games could not be fetched from {{site}}. Try again later.',
         store: 'The games were fetched but could not be saved.',
       },
       none: 'No games found for the chosen time controls.',
@@ -507,13 +509,14 @@ export const en = {
       toGames: 'To the games',
       dialog: {
         title: 'Fetch games of {{name}}',
-        intro: 'Rapid and daily games are taken, newest first. Bullet and chess variants are left out. Games fetched before are kept.',
+        intro: '{{kinds}} are taken, newest first. Bullet and chess variants are left out. Games fetched before are kept.',
+        kinds: { chesscom: 'Rapid and daily games', lichess: 'Rapid, classical and correspondence games' },
         count: 'How many games',
         last: 'The last {{count}}',
         blitz: 'Include blitz games',
         start: 'Fetch',
         starting: 'Starting…',
-        progress: 'Reading {{month}}: {{found}} of {{count}} games found.',
+        progress: 'Reading {{from}}: {{found}} of {{count}} games found.',
       },
     },
     engine: {

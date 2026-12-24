@@ -9,14 +9,16 @@ import { scoreForWhite } from '@/features/engine/uci'
 import { detectBuild } from '@/features/engine/use-analysis'
 import { insertCards } from '@/features/training/cards-api'
 import { fetchGamePgn, type MonthCache } from './chesscom'
-import { chooseCards, positionRef, readGameLine, type GameLine } from './game-cards'
+import { chooseCards, positionRef, readGameLine, type Found, type GameLine } from './game-cards'
+import { fetchLichessPgn } from './lichess'
 import { ONLINE_GAMES_KEY, saveReview, type OnlineGameLine, type ReviewOutcome } from './online-games-api'
 
 /**
  * Reviews the fetched games that wait for it, newest first, with the browser's own engine, and
  * makes cards from own mistakes. One queue for the whole app: it is started from the "Online
  * games" tab and goes on while the app stays open, whatever page is shown. Each game is
- * recorded when it is done, so closing the app loses at most the game in work.
+ * recorded when it is done, so closing the app loses at most the game in work. A game that
+ * Lichess has analysed never waits here: the fetch records it from that analysis.
  */
 
 export type QueueState = {
@@ -77,6 +79,54 @@ async function evaluate(running: Engine, line: GameLine): Promise<PlyEval[]> {
   return evals
 }
 
+/** The PGN of a game, read again from its site; null when the site no longer returns it. */
+async function readPgn(game: OnlineGameLine, months: MonthCache): Promise<string | null> {
+  if (game.source === 'lichess') return fetchLichessPgn(game.url)
+  const player = game.player ?? readAccountText('chesscom')
+  return player ? fetchGamePgn(player, game, months) : null
+}
+
+/**
+ * Stores the cards a review found and records the review on the game's line. `found` is null
+ * for a game its site no longer returns.
+ */
+async function recordReview(queryClient: QueryClient, id: string, found: Found | null): Promise<void> {
+  let outcome: ReviewOutcome = null
+  if (found) {
+    const rows = await Promise.all(found.cards.map(async ({ position, ...card }) => ({ ...card, ref_id: await positionRef(position), online_game_id: id })))
+    outcome = { ...found.marks, cards: await insertCards('game', rows) }
+  }
+  const saved = await saveReview(id, outcome)
+  recorded.add(id)
+  queryClient.setQueryData<OnlineGameLine[]>(ONLINE_GAMES_KEY, (games) => games?.map((item) => (item.id === id ? { ...item, ...saved } : item)))
+  if (outcome && outcome.cards > 0) void queryClient.invalidateQueries({ queryKey: ['cards'] })
+}
+
+/** How many games are recorded at a time when a fetch brings their reviews along. */
+const TOGETHER = 5
+
+/**
+ * Records games whose review was made elsewhere (the analysis of Lichess). The queue leaves
+ * them alone from the start; one that could not be recorded waits for the review here.
+ */
+export async function recordAnalysed(queryClient: QueryClient, games: { id: string; found: Found }[]): Promise<void> {
+  const open = new Set(games.map((game) => game.id))
+  for (const id of open) recorded.add(id)
+  try {
+    for (let from = 0; from < games.length; from += TOGETHER) {
+      await Promise.all(
+        games.slice(from, from + TOGETHER).map(async (game) => {
+          await recordReview(queryClient, game.id, game.found)
+          open.delete(game.id)
+        }),
+      )
+    }
+  } catch (error) {
+    for (const id of open) recorded.delete(id)
+    throw error
+  }
+}
+
 async function run(queryClient: QueryClient, running: Engine): Promise<void> {
   const months: MonthCache = new Map()
   let step: QueueState['failure'] = 'engine'
@@ -90,24 +140,16 @@ async function run(queryClient: QueryClient, running: Engine): Promise<void> {
       const started = performance.now()
 
       step = 'fetch'
-      // Only Chess.com is read so far; a game of another site is recorded as not available.
-      const player = game.player ?? readAccountText('chesscom')
-      const pgn = game.source === 'chesscom' && player ? await fetchGamePgn(player, game, months) : null
+      const pgn = await readPgn(game, months)
       const line = pgn ? readGameLine(pgn) : null
 
-      let outcome: ReviewOutcome = null
+      let found: Found | null = null
       if (line) {
         step = 'engine'
-        const { marks, cards } = chooseCards(line, await evaluate(running, line), game.myColor)
-        step = 'store'
-        const rows = await Promise.all(cards.map(async ({ position, ...card }) => ({ ...card, ref_id: await positionRef(position), online_game_id: game.id })))
-        outcome = { ...marks, cards: await insertCards('game', rows) }
+        found = chooseCards(line, await evaluate(running, line), game.myColor)
       }
       step = 'store'
-      const saved = await saveReview(game.id, outcome)
-      recorded.add(game.id)
-      queryClient.setQueryData<OnlineGameLine[]>(ONLINE_GAMES_KEY, (games) => games?.map((item) => (item.id === game.id ? { ...item, ...saved } : item)))
-      if (outcome && outcome.cards > 0) void queryClient.invalidateQueries({ queryKey: ['cards'] })
+      await recordReview(queryClient, game.id, found)
       if (line) set({ reviewed: state.reviewed + 1, seconds: state.seconds + (performance.now() - started) / 1000 })
     }
     if (engine === running) set({ status: 'idle', current: undefined })

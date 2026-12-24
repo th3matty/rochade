@@ -77,7 +77,7 @@ class Unsupported extends Error {}
 
 export class FakeSupabase {
   // Every account has a profile; the database makes it when the account is created.
-  private readonly tables = new Map<string, Row[]>([['profiles', [{ id: USER.id, display_name: null, locale: 'de', player_names: '', chesscom_username: '' }]]])
+  private readonly tables = new Map<string, Row[]>([['profiles', [{ id: USER.id, display_name: null, locale: 'de', player_names: '', chesscom_username: '', lichess_username: '' }]]])
   /** Requests the stand-in could not answer, as "METHOD url: reason". */
   readonly unhandled: string[] = []
   /** While true, every request fails as it does without a connection. */

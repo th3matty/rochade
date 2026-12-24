@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fetchGamePgn, fetchLatestGames, listArchives, UnknownPlayer, type ChesscomGame, type MonthCache } from './chesscom'
+import { fetchGamePgn, fetchLatestGames, listArchives, TooManyRequests, UnknownPlayer, type ChesscomGame, type MonthCache } from './chesscom'
 
 const API = 'https://api.chess.com/pub/player/anna_example'
 
@@ -152,7 +152,8 @@ describe('fetchLatestGames', () => {
 
   it('fails when a month cannot be read, and stops when told to', async () => {
     const { fetcher } = server({ [`${API}/games/2026/12`]: 429 })
-    await expect(fetchLatestGames('anna_example', ['2026/12'], { count: 50, blitz: false }, { fetcher })).rejects.toThrow('429')
+    await expect(fetchLatestGames('anna_example', ['2026/12'], { count: 50, blitz: false }, { fetcher })).rejects.toBeInstanceOf(TooManyRequests)
+    await expect(fetchLatestGames('anna_example', ['2026/12'], { count: 50, blitz: false }, { fetcher: server({ [`${API}/games/2026/12`]: 503 }).fetcher })).rejects.toThrow('503')
 
     const stop = new AbortController()
     stop.abort()

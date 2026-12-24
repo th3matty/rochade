@@ -58,7 +58,7 @@ test('the latest games are fetched by Chess.com username and listed, and a secon
 
   const name = page.getByRole('textbox', { name: 'Chess.com username' })
   await name.fill('Anna_Example')
-  await page.getByRole('button', { name: 'Fetch games' }).click()
+  await name.press('Enter')
 
   // The dialog asks how many and whether blitz counts; rapid and daily are taken as it stands.
   const dialog = page.getByRole('alertdialog')
@@ -101,7 +101,7 @@ test('the latest games are fetched by Chess.com username and listed, and a secon
   // The name is still in the field; fetching again with blitz adds the one game that is new.
   await page.goto('/settings')
   await expect(name).toHaveValue('Anna_Example')
-  await page.getByRole('button', { name: 'Fetch games' }).click()
+  await name.press('Enter')
   await dialog.getByRole('radio', { name: 'The last 100' }).click()
   await dialog.getByRole('switch').click()
   await dialog.getByRole('button', { name: 'Fetch', exact: true }).click()
@@ -117,21 +117,21 @@ test('a name Chess.com does not know and a failed request are reported next to t
   const name = page.getByRole('textbox', { name: 'Chess.com username' })
 
   await name.fill('nobody_here')
-  await page.getByRole('button', { name: 'Fetch games' }).click()
+  await name.press('Enter')
   await expect(page.getByRole('alert')).toHaveText('Chess.com does not know a player named "nobody_here".')
   await expect(page.getByRole('alertdialog')).toBeHidden()
 
   // Typing takes the message away. This month cannot be read.
   await name.fill('anna_example')
   await expect(page.getByRole('alert')).toBeHidden()
-  await page.getByRole('button', { name: 'Fetch games' }).click()
+  await name.press('Enter')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Fetch', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('The games could not be fetched from Chess.com. Try again later.')
   await expect(page.getByRole('alertdialog')).toBeHidden()
   expect(db.rows('online_games')).toEqual([])
 
   // Cancel closes the dialog and fetches nothing.
-  await page.getByRole('button', { name: 'Fetch games' }).click()
+  await name.press('Enter')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('alertdialog')).toBeHidden()
   await expect(page.getByRole('alert')).toBeHidden()

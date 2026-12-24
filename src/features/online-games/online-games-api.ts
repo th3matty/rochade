@@ -47,9 +47,9 @@ export function useOnlineGames() {
   return useQuery({ queryKey: ONLINE_GAMES_KEY, queryFn: listOnlineGames })
 }
 
-/** Stores the lines that are new and returns how many; a game already there is left as it is. */
-export async function addOnlineGames(games: OnlineGame[]): Promise<number> {
-  let added = 0
+/** Stores the lines that are new and returns them; a game already there is left as it is. */
+export async function addOnlineGames(games: OnlineGame[]): Promise<{ id: string; url: string }[]> {
+  const added: { id: string; url: string }[] = []
   let withPlayer = true
   for (let from = 0; from < games.length; from += INSERT_BATCH) {
     const rows = () =>
@@ -65,7 +65,7 @@ export async function addOnlineGames(games: OnlineGame[]): Promise<number> {
         my_color: game.myColor,
         ...(withPlayer ? { player: game.player } : {}),
       }))
-    const insert = () => requireSupabase().from('online_games').upsert(rows(), { onConflict: 'user_id,source,url', ignoreDuplicates: true }).select('id')
+    const insert = () => requireSupabase().from('online_games').upsert(rows(), { onConflict: 'user_id,source,url', ignoreDuplicates: true }).select('id, url')
     let { data, error } = await insert()
     // A database without the column for the name takes the lines without it.
     if (error && withPlayer && NO_COLUMN.has(error.code)) {
@@ -73,7 +73,7 @@ export async function addOnlineGames(games: OnlineGame[]): Promise<number> {
       ;({ data, error } = await insert())
     }
     if (error) throw error
-    added += data!.length
+    added.push(...data!)
   }
   return added
 }

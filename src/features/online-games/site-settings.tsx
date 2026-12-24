@@ -5,39 +5,43 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { readAccountText, saveAccountText } from '@/features/account/account-sync'
 import { useAuth } from '@/features/auth/auth-context'
-import { listArchives, UnknownPlayer } from './chesscom'
-import type { FetchOutcome } from './fetch-dialog'
+import { listArchives, SITE_NAME, TooManyRequests, UnknownPlayer, type Site } from './chesscom'
+import type { FetchFailure, FetchOutcome } from './fetch-dialog'
 
 // The dialog and the reading of the games are fetched when the dialog is first opened.
 const FetchDialog = lazy(() => import('./fetch-dialog').then((module) => ({ default: module.FetchDialog })))
 
 type State =
-  | { kind: 'idle' | 'checking' | 'unknown' | 'fetch' | 'store' }
+  | { kind: 'idle' | 'checking' | FetchFailure }
   | { kind: 'asking'; months: string[] }
   | ({ kind: 'done' } & FetchOutcome)
 
-/** The Chess.com username, kept with the account, and the way to fetch the latest games played under it. */
-export function ChesscomSettings() {
+/** The username on one of the chess sites, kept with the account, and the way to fetch the latest games played under it. */
+export function SiteSettings({ site }: { site: Site }) {
   const { t } = useTranslation()
   const userId = useAuth().session?.user.id
-  const [name, setName] = useState(() => readAccountText('chesscom'))
+  const [name, setName] = useState(() => readAccountText(site))
   const [state, setState] = useState<State>({ kind: 'idle' })
   const trimmed = name.trim()
 
   async function check() {
+    // Lichess answers with the games in one request; whether it knows the name shows then.
+    if (site === 'lichess') return setState({ kind: 'asking', months: [] })
     setState({ kind: 'checking' })
     try {
       // Asking for the months also tells whether the site knows the name.
       setState({ kind: 'asking', months: await listArchives(trimmed) })
     } catch (error) {
       if (!(error instanceof UnknownPlayer)) console.warn('Asking Chess.com for the months failed.', error)
-      setState({ kind: error instanceof UnknownPlayer ? 'unknown' : 'fetch' })
+      setState({ kind: error instanceof UnknownPlayer ? 'unknown' : error instanceof TooManyRequests ? 'busy' : 'fetch' })
     }
   }
 
-  const failed = state.kind === 'unknown' || state.kind === 'fetch' || state.kind === 'store'
+  const failed = state.kind === 'unknown' || state.kind === 'busy' || state.kind === 'fetch' || state.kind === 'store'
+  const label = t('settings.sites.name', { site: SITE_NAME[site] })
   return (
-    <>
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={`${site}-name`} className="text-sm font-medium">{label}</label>
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(event) => {
@@ -47,10 +51,10 @@ export function ChesscomSettings() {
       >
         <Input
           className="min-w-0 flex-1 basis-48"
-          aria-label={t('settings.chesscom.title')}
+          id={`${site}-name`}
           aria-invalid={failed || undefined}
-          aria-describedby="chesscom-message"
-          placeholder={t('settings.chesscom.placeholder')}
+          aria-describedby={`${site}-message`}
+          placeholder={t('settings.sites.placeholder')}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -58,26 +62,27 @@ export function ChesscomSettings() {
           value={name}
           onChange={(event) => {
             setName(event.target.value)
-            saveAccountText(userId, 'chesscom', event.target.value.trim())
+            saveAccountText(userId, site, event.target.value.trim())
             setState({ kind: 'idle' })
           }}
         />
         <Button type="submit" disabled={!trimmed || state.kind === 'checking'}>
-          {state.kind === 'checking' ? t('settings.chesscom.checking') : t('settings.chesscom.fetch')}
+          {state.kind === 'checking' ? t('settings.sites.checking') : t('settings.sites.fetch')}
         </Button>
       </form>
-      <div id="chesscom-message" className="text-sm empty:hidden">
-        {failed ? <p role="alert" className="text-destructive">{t(`settings.chesscom.error.${state.kind}`, { name: trimmed })}</p> : null}
+      <div id={`${site}-message`} className="text-sm empty:hidden">
+        {failed ? <p role="alert" className="text-destructive">{t(`settings.sites.error.${state.kind}`, { name: trimmed, site: SITE_NAME[site] })}</p> : null}
         {state.kind === 'done' ? (
           <p role="status">
-            {state.found === 0 ? t('settings.chesscom.none') : t('settings.chesscom.done', { found: state.found, added: state.added })}{' '}
-            {state.found > 0 ? <Link to="/games" className="font-medium hover:underline">{t('settings.chesscom.toGames')} ›</Link> : null}
+            {state.found === 0 ? t('settings.sites.none') : t('settings.sites.done', { found: state.found, added: state.added })}{' '}
+            {state.found > 0 ? <Link to="/games" className="font-medium hover:underline">{t('settings.sites.toGames')} ›</Link> : null}
           </p>
         ) : null}
       </div>
       {state.kind === 'asking' ? (
         <Suspense fallback={null}>
           <FetchDialog
+            site={site}
             username={trimmed}
             months={state.months}
             onDone={(outcome) => setState({ kind: 'done', ...outcome })}
@@ -86,6 +91,6 @@ export function ChesscomSettings() {
           />
         </Suspense>
       ) : null}
-    </>
+    </div>
   )
 }
