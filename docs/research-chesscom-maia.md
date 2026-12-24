@@ -238,6 +238,23 @@ Source: [Lichess API spec, `apiGamesUser`](https://github.com/lichess-org/api/bl
 - CORS, live: `access-control-allow-origin: *`, `access-control-allow-headers: Origin, Authorization, If-Modified-Since, Cache-Control, Content-Type`. A cross-origin `fetch` from Chromium returned 200 with NDJSON.
 - Lichess also asks for a descriptive `User-Agent` ("Requests missing an appropriate `User-Agent` header may be rejected or rate limited").
 
+### A8. Lichess export in more depth (added 24 December 2026)
+
+Sources: [API spec, general rules](https://raw.githubusercontent.com/lichess-org/api/master/doc/specs/lichess-api.yaml), [API spec, `apiGamesUser`](https://github.com/lichess-org/api/blob/master/doc/specs/tags/games/api-games-user-username.yaml), [api-demo README](https://github.com/lichess-org/api-demo/blob/master/example/README.md), [lila PR 21283](https://github.com/lichess-org/lila/pull/21283), and live requests with the public accounts `DrNykterstein` and `thibault`.
+
+- **No login needed.** The export is documented for anonymous requests (25 games per second). A live anonymous request for 100 games returned 200 in 4.5 s.
+- **One request does what Chess.com needs several for.** `max=50` limits the number, `perfType=rapid,classical,correspondence` filters on the server, `since=<ms>` returns only games after a moment, newest first. Lichess speeds are `ultraBullet`, `bullet`, `blitz`, `rapid`, `classical`, `correspondence`; variants have their own perf types and a `variant` field (`standard` for normal chess).
+- **JSON fields (live):** `id`, `rated`, `variant`, `speed`, `perf`, `createdAt`, `lastMoveAt`, `status`, `winner`, `players` (name, rating, and with an analysis the counts of inaccuracies, mistakes, blunders, `acpl`, `accuracy`), `opening` (`eco`, `name`, `ply`) with `opening=true`, `moves` (SAN), `pgn` with `pgnInJson=true`, `clock`, `lastFen` with `lastFen=true`. The game's page is `https://lichess.org/{id}`.
+- **Analysis comes along when Lichess has one.** With `evals=true` an analysed game carries an `analysis` array with one entry per ply: `eval` in centipawns (or `mate`), and on judged moves `best` (UCI), `variation` and `judgment.name` (`Inaccuracy`, `Mistake`, `Blunder`). Live example: `{'eval': -379, 'best': 'd4c6', 'variation': 'Nxc6+ bxc6 …', 'judgment': {'name': 'Blunder', 'comment': 'Blunder. Nxc6+ was best.'}}`.
+- **Not every game is analysed.** Live: 100 of the last 100 non-bullet games of `DrNykterstein` had an analysis, 62 of 100 of `thibault`. The share for an ordinary player was not measured and will differ. `analysed=true` filters for such games.
+- **Size (live):** 6.7 kB per game as JSON with PGN, moves and analysis; 1.5 to 2.2 kB with the analysis but without moves and PGN.
+- **Browser access (live):** `access-control-allow-origin: *`; allowed request headers `Origin, Authorization, If-Modified-Since, Cache-Control, Content-Type`.
+- **Rules:** "Only make one request at a time"; after a 429 wait a minute. The spec says every request "MUST include a `User-Agent` header with your website URL, or the name of your application, or a contact email". A browser cannot set that header from a script, the same limit as with Chess.com.
+- **Login is open to any app.** "Lichess supports unregistered and public clients (no client authentication, choose any unique client id)", by the authorization code flow with PKCE; the api-demo README names "a JS app that analyses … games played on client-side" as a fitting case. A login raises the stream to 30 games per second, 60 for one's own games. It is not needed to read games.
+- **Tightening in August 2026 concerns broadcasts only.** PR 21283 ("tighter anon limits for broadcast endpoints") limits anonymous requests to the broadcast endpoints; the games export still documents its anonymous rate.
+- **Not verified:** the terms of service (lichess.org/terms-of-service answered 403 to an automated request), whether the anonymous games export will stay open, and the share of analysed games for an ordinary account.
+- **Assessment:** Lichess's judgments use the same thresholds as Rochade once the scale is halved (section C), so a card made from a Lichess judgment and one made from Rochade's own review mark nearly the same moves.
+
 ## B. Maia
 
 ### B1. Models
