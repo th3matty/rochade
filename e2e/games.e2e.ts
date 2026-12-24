@@ -21,7 +21,7 @@ const PGN = `[Event "Club evening"]
 `
 
 test('a pasted PGN lands in the library and opens in the viewer', async ({ page, db }, testInfo) => {
-  await page.goto('/games')
+  await page.goto('/games?tab=library')
   await expect(page.getByText('No games yet. Import a PGN to start your library.')).toBeVisible()
 
   await page.getByRole('textbox', { name: 'PGN' }).fill(PGN)
@@ -75,7 +75,7 @@ test('a pasted PGN lands in the library and opens in the viewer', async ({ page,
 })
 
 test('a game with an illegal move is named and left out', async ({ page, db }) => {
-  await page.goto('/games')
+  await page.goto('/games?tab=library')
   await page.getByRole('textbox', { name: 'PGN' }).fill('[White "Anna Example"]\n[Black "Ben Sample"]\n\n1. e4 e5 2. Ke3 *')
   await page.getByRole('button', { name: 'Import', exact: true }).click()
   await expect(page.getByTestId('import-outcome')).toHaveText('Game 1 (Anna Example – Ben Sample): move 2 (Ke3) is not legal.')
@@ -119,7 +119,7 @@ test('a game is deleted from the library together with its review and its cards'
 
   await remove.click()
   await dialog.getByRole('button', { name: 'Delete game' }).click()
-  await expect(page).toHaveURL(/\/games$/)
+  await expect(page).toHaveURL(/\/games\?tab=library$/)
   await expect(page.getByTestId('toasts').getByRole('status')).toHaveText('The game Anna Example – Ben Sample was deleted.')
   await expect(page.getByText('1 game', { exact: true })).toBeVisible()
   await expect(page.getByTestId('game-rows').getByRole('row')).toHaveText(/Cara Sample – Anna Example/)

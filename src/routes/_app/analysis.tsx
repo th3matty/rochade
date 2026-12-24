@@ -182,7 +182,7 @@ function Analysis() {
     deleteGame.mutate(libraryGame.id, {
       onSuccess: () => {
         toast(t('analysis.deleted', { players }))
-        void navigate({ to: '/games' })
+        void navigate({ to: '/games', search: { tab: 'library' } })
       },
     })
   }

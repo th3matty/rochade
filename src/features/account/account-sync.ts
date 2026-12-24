@@ -1,11 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { lessonStorageKey, mergeProgress, readProgress, sameProgress, type LessonProgress } from '@/features/course/lesson'
-import { readPlayerNames, storePlayerNames } from '@/features/games/my-color'
 import { requireSupabase } from '@/lib/supabase'
 
 /**
- * Player names and lesson progress belong to the account, so they follow a person from one
- * device to the next. The browser keeps a copy that the pages read and write at once; this
+ * Player names, the usernames on the chess sites and lesson progress belong to the account, so
+ * they follow a person from one device to the next. The browser keeps a copy that the pages read and write at once; this
  * module brings copy and account together when the app starts and sends every change.
  *
  * Nothing here may stop the app: without a connection, or with a database that does not have
@@ -14,9 +13,21 @@ import { requireSupabase } from '@/lib/supabase'
 
 /** The account the copy in this browser belongs to. */
 const OWNER_KEY = 'rochade.account'
-/** Set while a change of the names has not reached the account. */
-const NAMES_UNSENT_KEY = 'rochade.names.unsent'
-const NAMES_KEY = 'rochade.names'
+/**
+ * The texts typed on the Settings page: where the browser keeps each and its column in the
+ * profile. `<key>.unsent` is set while a change has not reached the account.
+ */
+const TEXTS = {
+  names: { key: 'rochade.names', column: 'player_names' },
+  chesscom: { key: 'rochade.chesscom', column: 'chesscom_username' },
+} as const
+export type AccountText = keyof typeof TEXTS
+const unsentKey = (text: AccountText) => `${TEXTS[text].key}.unsent`
+
+/** A text as typed on the Settings page; kept in this browser. */
+export function readAccountText(text: AccountText): string {
+  return localStorage.getItem(TEXTS[text].key) ?? ''
+}
 const LESSON_PREFIX = lessonStorageKey('')
 const SEND_DELAY = 600
 
@@ -54,35 +65,38 @@ function claim(userId: string): boolean {
   const owner = localStorage.getItem(OWNER_KEY)
   localStorage.setItem(OWNER_KEY, userId)
   if (!owner || owner === userId) return false
-  localStorage.removeItem(NAMES_KEY)
-  localStorage.removeItem(NAMES_UNSENT_KEY)
+  for (const text of Object.keys(TEXTS) as AccountText[]) {
+    localStorage.removeItem(TEXTS[text].key)
+    localStorage.removeItem(unsentKey(text))
+  }
   for (const id of storedLessonIds()) localStorage.removeItem(lessonStorageKey(id))
   return true
 }
 
-async function sendNames(userId: string): Promise<void> {
-  const { error } = await requireSupabase().from('profiles').update({ player_names: readPlayerNames() }).eq('id', userId)
+async function sendText(userId: string, text: AccountText): Promise<void> {
+  const { error } = await requireSupabase().from('profiles').update({ [TEXTS[text].column]: readAccountText(text) }).eq('id', userId)
   if (error) throw error
-  localStorage.removeItem(NAMES_UNSENT_KEY)
+  localStorage.removeItem(unsentKey(text))
 }
 
-/** True when the names in this browser were replaced by those of the account. */
-async function syncNames(userId: string): Promise<boolean> {
-  const { data, error } = await requireSupabase().from('profiles').select('player_names').eq('id', userId).maybeSingle()
+/** True when the text in this browser was replaced by that of the account. */
+async function syncText(userId: string, text: AccountText): Promise<boolean> {
+  const { key, column } = TEXTS[text]
+  const { data, error } = await requireSupabase().from('profiles').select(column).eq('id', userId).maybeSingle()
   if (error) throw error
   if (!data) return false
-  const account = (data as { player_names: string | null }).player_names ?? ''
-  const local = readPlayerNames()
+  const account = (data as Record<string, string | null>)[column] ?? ''
+  const local = readAccountText(text)
   if (account === local) {
-    localStorage.removeItem(NAMES_UNSENT_KEY)
+    localStorage.removeItem(unsentKey(text))
     return false
   }
-  // A change made here that never arrived, or names from before the account kept them.
-  if (localStorage.getItem(NAMES_UNSENT_KEY) !== null || account === '') {
-    await sendNames(userId)
+  // A change made here that never arrived, or a text from before the account kept it.
+  if (localStorage.getItem(unsentKey(text)) !== null || account === '') {
+    await sendText(userId, text)
     return false
   }
-  storePlayerNames(account)
+  localStorage.setItem(key, account)
   return true
 }
 
@@ -130,7 +144,13 @@ async function syncLessons(userId: string): Promise<boolean> {
 /** Brings the copy in this browser and the account together. Never throws. */
 export async function syncAccount(userId: string): Promise<void> {
   let changed = claim(userId)
-  for (const [what, run] of [['player names', syncNames], ['lesson progress', syncLessons]] as const) {
+  const parts = [
+    ['player names', (id: string) => syncText(id, 'names')],
+    // Each text is asked for by itself: a database without the newer column still syncs the others.
+    ['Chess.com username', (id: string) => syncText(id, 'chesscom')],
+    ['lesson progress', syncLessons],
+  ] as const
+  for (const [what, run] of parts) {
     try {
       changed = (await run(userId)) || changed
     } catch (error) {
@@ -154,15 +174,20 @@ export function useAccountSync(userId: string | undefined): void {
   }, [userId])
 }
 
-let namesTimer: ReturnType<typeof setTimeout> | undefined
+const timers = new Map<AccountText, ReturnType<typeof setTimeout>>()
+
+/** Keeps a text as typed; it is sent to the account a moment after the last keystroke. */
+export function saveAccountText(userId: string | undefined, text: AccountText, value: string): void {
+  localStorage.setItem(TEXTS[text].key, value)
+  if (!userId) return
+  localStorage.setItem(unsentKey(text), '1')
+  clearTimeout(timers.get(text))
+  timers.set(text, setTimeout(() => void sendText(userId, text).catch((error: unknown) => warn(`sending the ${TEXTS[text].column}`, error)), SEND_DELAY))
+}
 
 /** Keeps the names as typed; they are sent to the account a moment after the last keystroke. */
 export function savePlayerNames(userId: string | undefined, text: string): void {
-  storePlayerNames(text)
-  if (!userId) return
-  localStorage.setItem(NAMES_UNSENT_KEY, '1')
-  clearTimeout(namesTimer)
-  namesTimer = setTimeout(() => void sendNames(userId).catch((error: unknown) => warn('sending the player names', error)), SEND_DELAY)
+  saveAccountText(userId, 'names', text)
 }
 
 /** Keeps where a lesson was left, in this browser at once and in the account. Returns what was stored. */

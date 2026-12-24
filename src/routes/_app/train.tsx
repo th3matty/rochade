@@ -24,17 +24,17 @@ function NoCards() {
   const sources = [
     { key: 'repertoire', to: '/repertoire' },
     { key: 'book', to: '/course' },
-    { key: 'games', to: '/games' },
+    { key: 'games', to: '/games', search: { tab: 'library' } },
   ] as const
   return (
     <section className="flex max-w-prose flex-col gap-2 text-sm" data-testid="train-empty">
       <p>{t('train.noCards')}</p>
       <ul className="flex flex-col gap-2">
-        {sources.map(({ key, to }) => (
+        {sources.map(({ key, to, ...rest }) => (
           <li key={key} className="rounded-lg border p-3">
             <p className="font-medium">{t(`train.source.${key}.title`)}</p>
             <p className="text-muted-foreground">{t(`train.source.${key}.how`)}</p>
-            <Link to={to} className="font-medium hover:underline">{t(`train.source.${key}.link`)} ›</Link>
+            <Link to={to} search={'search' in rest ? rest.search : undefined} className="font-medium hover:underline">{t(`train.source.${key}.link`)} ›</Link>
           </li>
         ))}
       </ul>
