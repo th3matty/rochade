@@ -14,6 +14,8 @@ import { pauseReviewQueue, startReviewQueue, useReviewQueue, waiting } from './r
 import { readTimeControl } from './time-control'
 
 // The dialog and the reading of the games are fetched when the dialog is first opened.
+// The boards of a line's cards are fetched when a line is first unfolded.
+const LineCards = lazy(() => import('./line-cards').then((module) => ({ default: module.LineCards })))
 const FetchDialog = lazy(() => import('./fetch-dialog').then((module) => ({ default: module.FetchDialog })))
 
 const SITES = Object.keys(SITE_NAME) as Site[]
@@ -102,7 +104,7 @@ function outcome(game: OnlineGameLine): 'won' | 'lost' | 'draw' {
 }
 
 /** What the review of a game found, or where the game stands in the queue. Nothing where reviews cannot be recorded yet. */
-function ReviewCell({ game, inWork }: { game: OnlineGameLine; inWork: boolean }) {
+function ReviewCell({ game, inWork, open, onToggle }: { game: OnlineGameLine; inWork: boolean; open: boolean; onToggle: () => void }) {
   const { t } = useTranslation()
   if (game.reviewedAt === undefined) return null
   if (game.reviewedAt === null) return <span className="text-muted-foreground">{t(inWork ? 'games.online.review.inWork' : 'games.online.review.waiting')}</span>
@@ -113,7 +115,13 @@ function ReviewCell({ game, inWork }: { game: OnlineGameLine; inWork: boolean })
       <span className="font-mono text-xs text-muted-foreground" role="img" aria-label={t('games.online.review.marks', counts)} title={t('games.online.review.marks', counts)}>
         {MARK_GLYPH.inaccuracy} {counts.inaccuracies} · {MARK_GLYPH.mistake} {counts.mistakes} · {MARK_GLYPH.blunder} {counts.blunders}
       </span>
-      <span className={game.cards > 0 ? 'font-medium' : 'text-muted-foreground'}>{t('games.online.review.cards', { count: game.cards })}</span>
+      {game.cards > 0 ? (
+        <button type="button" className="font-medium underline-offset-2 hover:underline" aria-expanded={open} onClick={onToggle}>
+          {t('games.online.review.cards', { count: game.cards })} {open ? '▾' : '▸'}
+        </button>
+      ) : (
+        <span className="text-muted-foreground">{t('games.online.review.cards', { count: game.cards })}</span>
+      )}
     </>
   )
 }
@@ -153,6 +161,8 @@ export function OnlineGameList() {
   const queue = useReviewQueue()
   const dateFormat = useMemo(() => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }), [i18n.language])
   const fetching = useFetching(games.data ?? [])
+  /** The line whose cards are shown. */
+  const [unfolded, setUnfolded] = useState<string | null>(null)
 
   if (games.isPending) return <p className="text-sm text-muted-foreground">{t('games.loading')}</p>
   if (games.isError) {
@@ -207,8 +217,13 @@ export function OnlineGameList() {
               <span className="min-w-0 truncate">{[game.eco, game.opening].filter(Boolean).join(' · ') || '–'}</span>
             </span>
             <span className="flex w-full items-center gap-x-3 sm:w-52 sm:shrink-0" data-testid="game-review">
-              <ReviewCell game={game} inWork={queue.current === game.id} />
+              <ReviewCell game={game} inWork={queue.current === game.id} open={unfolded === game.id} onToggle={() => setUnfolded(unfolded === game.id ? null : game.id)} />
             </span>
+            {unfolded === game.id && (game.cards ?? 0) > 0 ? (
+              <Suspense fallback={null}>
+                <LineCards game={game} />
+              </Suspense>
+            ) : null}
           </li>
         )
       })}

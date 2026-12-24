@@ -40,6 +40,8 @@ export type CardChoice = {
   /** The position before the mistake and the engine's move there, in SAN. */
   fen: string
   answer: string
+  /** The move that was played instead. */
+  played: string
   /** The position one move earlier and the opponent's move from it. */
   lead_fen: string | null
   lead_uci: string | null
@@ -79,7 +81,7 @@ export function chooseCards(line: GameLine, evals: PlyEval[], myColor: Color, ju
     const position = positionKey(line.fens[index])
     if (seen.has(position)) return
     seen.add(position)
-    cards.push({ position, fen: line.fens[index], answer, lead_fen: index > 0 ? line.fens[index - 1] : null, lead_uci: index > 0 ? line.moves[index - 1].uci : null })
+    cards.push({ position, fen: line.fens[index], answer, played: line.moves[index].san, lead_fen: index > 0 ? line.fens[index - 1] : null, lead_uci: index > 0 ? line.moves[index - 1].uci : null })
   })
   return { marks, cards }
 }

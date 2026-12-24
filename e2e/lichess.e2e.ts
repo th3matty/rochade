@@ -92,7 +92,7 @@ test('games are fetched by Lichess username; an analysed game gets its cards at 
   expect(typeof analysed.reviewed_at).toBe('string')
   expect(plain.reviewed_at ?? null).toBeNull()
   expect(db.rows('cards')).toHaveLength(1)
-  expect(db.rows('cards')[0]).toMatchObject({ kind: 'game', fen: BEFORE_BLUNDER, answer: 'g6', lead_uci: 'f1c4', online_game_id: analysed.id, state: 0 })
+  expect(db.rows('cards')[0]).toMatchObject({ kind: 'game', fen: BEFORE_BLUNDER, answer: 'g6', played: 'Nf6', lead_uci: 'f1c4', online_game_id: analysed.id, state: 0 })
   // Nothing more than the line and the cards is stored.
   expect(Object.keys(analysed).some((key) => ['moves', 'pgn', 'analysis'].includes(key))).toBe(false)
   expect(db.rows('game_analyses')).toEqual([])
@@ -103,7 +103,7 @@ test('games are fetched by Lichess username; an analysed game gets its cards at 
   await expect(lines).toHaveCount(2)
   await expect(lines.nth(0).getByRole('link', { name: 'Lichess' })).toHaveAttribute('href', 'https://lichess.org/analysed')
   await expect(lines.nth(0)).toContainText('Rapid · 10+5')
-  await expect(lines.nth(0).getByTestId('game-review')).toHaveText('?! 0 · ? 0 · ?? 1' + '1 card')
+  await expect(lines.nth(0).getByTestId('game-review')).toHaveText('?! 0 · ? 0 · ?? 1' + '1 card ▸')
   // The same position is one card, whichever way it was found.
   await expect(lines.nth(1).getByTestId('game-review')).toHaveText('?! 0 · ? 0 · ?? 1' + '0 cards')
   expect(asked.at(-1)).toBe('https://lichess.org/game/export/plain001?clocks=false&evals=false')

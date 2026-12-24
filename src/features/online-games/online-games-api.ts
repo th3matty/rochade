@@ -121,3 +121,24 @@ export async function removeOnlineGames(ids: string[]): Promise<number> {
   }
   return cards
 }
+
+/** A card as its game line shows it. `played` is null for a card made before the move was kept. */
+export type LineCard = { id: string; fen: string; answer: string; played: string | null; lead_uci: string | null; due: string }
+
+export const lineCardsKey = (id: string) => ['cards', 'line', id]
+
+/** The cards made from one game line. */
+export async function listLineCards(id: string): Promise<LineCard[]> {
+  const list = (columns: string) => requireSupabase().from('cards').select(columns).eq('online_game_id', id).order('id')
+  let { data, error } = await list('id, fen, answer, played, lead_uci, due')
+  // Before the migration for the played move is applied the cards are listed without it.
+  if (error && NO_COLUMN.has(error.code)) ({ data, error } = await list('id, fen, answer, lead_uci, due'))
+  if (error) throw error
+  return (data as unknown as LineCard[]).map((card) => ({ ...card, played: card.played ?? null }))
+}
+
+/** Sets how many cards a line counts, after one of them was removed. */
+export async function saveCardCount(id: string, cards: number): Promise<void> {
+  const { error } = await requireSupabase().from('online_games').update({ cards }).eq('id', id)
+  if (error) throw error
+}

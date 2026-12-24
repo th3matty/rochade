@@ -37,7 +37,7 @@ describe('chooseCards', () => {
     const review = evals(20, 20, 20, -40, -40, [-40, 'g7g6'], 900, 900)
     const { marks, cards } = chooseCards(line, review, 'black')
     expect(marks).toEqual({ inaccuracies: 0, mistakes: 0, blunders: 1 })
-    expect(cards).toEqual([{ position: positionKey(line.fens[5]), fen: line.fens[5], answer: 'g6', lead_fen: line.fens[4], lead_uci: 'f1c4' }])
+    expect(cards).toEqual([{ position: positionKey(line.fens[5]), fen: line.fens[5], answer: 'g6', played: 'Nf6', lead_fen: line.fens[4], lead_uci: 'f1c4' }])
   })
 
   it('counts only the moves of the own side, and an inaccuracy gets no card', () => {
@@ -86,7 +86,7 @@ describe('chooseCards', () => {
 
   it('gives the first move of a game no lead-in', () => {
     const review = evals([20, 'e2e4'], -200)
-    expect(chooseCards(readGameLine('1. g4')!, review, 'white').cards).toEqual([{ position: positionKey(line.fens[0]), fen: line.fens[0], answer: 'e4', lead_fen: null, lead_uci: null }])
+    expect(chooseCards(readGameLine('1. g4')!, review, 'white').cards).toEqual([{ position: positionKey(line.fens[0]), fen: line.fens[0], answer: 'e4', played: 'g4', lead_fen: null, lead_uci: null }])
   })
 })
 

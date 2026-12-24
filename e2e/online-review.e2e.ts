@@ -75,11 +75,11 @@ test('fetched games are reviewed one after the other and own blunders become car
   await page.goto('/games')
   const lines = page.getByTestId('online-games').getByRole('listitem')
   await expect(lines).toHaveCount(4)
-  await expect(lines.nth(0).getByTestId('game-review')).toHaveText('?! 2 · ? 1 · ?? 0' + '1 card')
+  await expect(lines.nth(0).getByTestId('game-review')).toHaveText('?! 2 · ? 1 · ?? 0' + '1 card ▸')
 
   // The newest waiting game is reviewed first; when all are done the progress line goes.
   await expect(page.getByTestId('review-queue')).toBeHidden()
-  await expect(lines.nth(1).getByTestId('game-review')).toHaveText('?! 0 · ? 0 · ?? 1' + '1 card')
+  await expect(lines.nth(1).getByTestId('game-review')).toHaveText('?! 0 · ? 0 · ?? 1' + '1 card ▸')
   await expect(lines.nth(1).getByRole('img', { name: 'Your moves: 0 inaccuracies, 0 mistakes, 1 blunders' })).toBeVisible()
   // The same position from a second game makes no second card.
   await expect(lines.nth(2).getByTestId('game-review')).toHaveText('?! 0 · ? 0 · ?? 1' + '0 cards')
@@ -89,7 +89,7 @@ test('fetched games are reviewed one after the other and own blunders become car
   // The card: the position before the blunder, the better move, the opponent's move as the lead-in, and its game line.
   const cards = db.rows('cards')
   expect(cards).toHaveLength(1)
-  expect(cards[0]).toMatchObject({ kind: 'game', fen: BEFORE_BLUNDER, answer: 'g6', lead_uci: 'f1c4', online_game_id: second.id, state: 0 })
+  expect(cards[0]).toMatchObject({ kind: 'game', fen: BEFORE_BLUNDER, answer: 'g6', played: 'Nf6', lead_uci: 'f1c4', online_game_id: second.id, state: 0 })
   expect(cards[0].lead_fen).toBe('r1bqkbnr/pppp1ppp/2n5/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3')
   // The lines record the review; nothing of the evaluations is stored.
   expect(db.rows('online_games').find((row) => row.id === second.id)).toMatchObject({ inaccuracies: 0, mistakes: 0, blunders: 1, cards: 1 })

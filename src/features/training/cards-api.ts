@@ -26,10 +26,12 @@ export type Card = CardState & {
  * `game_id` is set for a card made from a mistake in a library game, so the card goes when the
  * game does. `online_game_id` is the line of a fetched game the card came from.
  */
-export type NewCard = Pick<Card, 'ref_id' | 'fen' | 'answer' | 'lead_fen' | 'lead_uci'> & { game_id?: string; online_game_id?: string }
+export type NewCard = Pick<Card, 'ref_id' | 'fen' | 'answer' | 'lead_fen' | 'lead_uci'> & { game_id?: string; online_game_id?: string; /** The move played instead of the answer, for a card from a game. */ played?: string }
 
 const CARD_COLUMNS =
   'id, kind, ref_id, fen, answer, lead_fen, lead_uci, due, stability, difficulty, scheduled_days, learning_steps, state, reps, lapses, last_review'
+/** The answers of a database that does not have a column yet: PostgREST's and Postgres' own. */
+const NO_COLUMN = new Set(['PGRST204', '42703'])
 // Supabase returns at most 1000 rows per request by default.
 const PAGE = 1000
 /** More than one sitting needs; the rest is due again when the page is opened next. */
@@ -60,9 +62,18 @@ export async function insertCards(kind: CardKind, cards: NewCard[]): Promise<num
   if (cards.length === 0) return 0
   const now = new Date()
   const rows = cards.map((card) => ({ kind, ...card, ...newCardState(now) }))
-  const { data, error } = await requireSupabase().from('cards').upsert(rows, { onConflict: 'user_id,kind,ref_id', ignoreDuplicates: true }).select('id')
+  const upsert = (list: object[]) => requireSupabase().from('cards').upsert(list, { onConflict: 'user_id,kind,ref_id', ignoreDuplicates: true }).select('id')
+  let { data, error } = await upsert(rows)
+  // A database that cannot keep the move that was played yet takes the cards without it.
+  if (error && NO_COLUMN.has(error.code) && rows.some((row) => row.played !== undefined)) ({ data, error } = await upsert(rows.map(({ played: _played, ...row }) => row)))
   if (error) throw error
-  return data.length
+  return data!.length
+}
+
+/** Removes one card; its review history goes with it. */
+export async function deleteCard(id: string): Promise<void> {
+  const { error } = await requireSupabase().from('cards').delete().eq('id', id)
+  if (error) throw error
 }
 
 export function useCreateCards(kind: CardKind = 'repertoire') {

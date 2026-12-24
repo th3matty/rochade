@@ -168,6 +168,18 @@ export const en = {
       perMove_one: '{{count}} day per move',
       perMove_other: '{{count}} days per move',
       newTab: '(opens in a new tab)',
+      cards: {
+        played: 'You played {{move}}.',
+        better: 'Better: {{move}}',
+        due: 'Due on {{date}}',
+        dueNow: 'Due now',
+        remove: 'Remove card',
+        confirmRemove: 'Remove this card?',
+        confirmRemoveText: 'Its learning progress is lost. This cannot be undone.',
+        removed: 'The card was removed.',
+        removeFailed: 'The card could not be removed.',
+        none: 'This game has no cards any more.',
+      },
       fetch: {
         new: 'Fetch new games',
         newIntro: 'Only games newer than the newest one known from a site are looked for, at most 100 from each. Games and cards already here stay as they are.',

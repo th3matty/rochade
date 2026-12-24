@@ -170,6 +170,18 @@ export const de: Translation = {
       perMove_one: '{{count}} Tag pro Zug',
       perMove_other: '{{count}} Tage pro Zug',
       newTab: '(öffnet in einem neuen Tab)',
+      cards: {
+        played: 'Du hast {{move}} gespielt.',
+        better: 'Besser: {{move}}',
+        due: 'Fällig am {{date}}',
+        dueNow: 'Jetzt fällig',
+        remove: 'Karte entfernen',
+        confirmRemove: 'Diese Karte entfernen?',
+        confirmRemoveText: 'Ihr Lernfortschritt geht verloren. Das lässt sich nicht rückgängig machen.',
+        removed: 'Die Karte wurde entfernt.',
+        removeFailed: 'Die Karte konnte nicht entfernt werden.',
+        none: 'Diese Partie hat keine Karten mehr.',
+      },
       fetch: {
         new: 'Neue Partien abrufen',
         newIntro: 'Gesucht werden nur Partien, die neuer sind als die neueste bekannte der jeweiligen Seite, höchstens 100 je Seite. Vorhandene Partien und Karten bleiben, wie sie sind.',
