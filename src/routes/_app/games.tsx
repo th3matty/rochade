@@ -1,9 +1,13 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GameList } from '@/features/games/game-list'
 import { useGames } from '@/features/games/games-api'
 import { ImportPanel } from '@/features/games/import-panel'
 import { OnlineGameList } from '@/features/online-games/online-game-list'
+
+// The opening report is fetched when its tab is first shown.
+const OpeningsTab = lazy(() => import('@/features/opening-report/openings-tab').then((module) => ({ default: module.OpeningsTab })))
 
 const TABS = ['online', 'library', 'openings'] as const
 type Tab = (typeof TABS)[number]
@@ -57,7 +61,11 @@ function Games() {
       </nav>
       {tab === 'online' ? <OnlineGameList /> : null}
       {tab === 'library' ? <Library /> : null}
-      {tab === 'openings' ? <p className="text-sm text-muted-foreground">{t('games.openings.empty')}</p> : null}
+      {tab === 'openings' ? (
+        <Suspense fallback={null}>
+          <OpeningsTab />
+        </Suspense>
+      ) : null}
     </div>
   )
 }

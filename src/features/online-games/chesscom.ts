@@ -158,6 +158,20 @@ export async function fetchLatestGames(
   return found.slice(0, choice.count)
 }
 
+/**
+ * Every game of one month over the chosen time controls, each with its PGN, for reading a whole
+ * history month by month. A month the site does not have holds no games.
+ */
+export async function fetchMonthGames(username: string, month: string, blitz: boolean, options: Options = {}): Promise<{ game: OnlineGame; pgn: string }[]> {
+  const name = cleanName(username)
+  const classes = new Set(blitz ? ['rapid', 'daily', 'blitz'] : ['rapid', 'daily'])
+  const body = (await read(`${API}/${name}/games/${month}`, options)) as { games?: ChesscomGame[] }
+  return (Array.isArray(body.games) ? body.games : []).flatMap((raw) => {
+    const game = line(raw, name, classes)
+    return game && typeof raw.pgn === 'string' ? [{ game, pgn: raw.pgn }] : []
+  })
+}
+
 /** The months already read while looking for games, so that games of one month cost one request. */
 export type MonthCache = Map<string, ChesscomGame[]>
 

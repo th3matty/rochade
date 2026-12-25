@@ -131,7 +131,12 @@ export async function fetchLichessGames(username: string, choice: FetchChoice, o
     found.push(review ? { game, found: review } : { game })
     options.onProgress?.(found.length)
   }
-  // The games arrive one by one, about 25 a second.
+  await eachLine(response, take)
+  return found.slice(0, choice.count)
+}
+
+/** Hands on the lines of an answer as they arrive: the games come one by one, about 25 a second. */
+async function eachLine(response: Response, take: (text: string) => void): Promise<void> {
   const reader = response.body?.getReader()
   const decoder = new TextDecoder()
   let rest = ''
@@ -142,7 +147,25 @@ export async function fetchLichessGames(username: string, choice: FetchChoice, o
     rest = done ? '' : lines.pop()!
     lines.forEach(take)
   }
-  return found.slice(0, choice.count)
+}
+
+/**
+ * The whole history of a name over the chosen speeds, in one request that can run for minutes:
+ * each game is handed to `onGame` with its moves (SAN, separated by spaces) as it arrives,
+ * newest first. Nothing is kept here.
+ */
+export async function readLichessHistory(username: string, blitz: boolean, onGame: (game: OnlineGame, moves: string) => void, options: Options = {}): Promise<void> {
+  const name = username.trim().toLowerCase()
+  if (!NAME.test(name)) throw new UnknownPlayer(username)
+  const speeds = blitz ? [...SPEEDS, 'blitz'] : SPEEDS
+  const allowed = new Set(speeds)
+  const response = await read(`${SITE}/api/games/user/${name}?perfType=${speeds.join(',')}&moves=true&opening=false&evals=false&clocks=false`, options, 'application/x-ndjson')
+  await eachLine(response, (text) => {
+    if (!text.trim()) return
+    const raw = JSON.parse(text) as LichessGame
+    const game = line(raw, name, allowed)
+    if (game && typeof raw.moves === 'string') onGame(game, raw.moves)
+  })
 }
 
 function gameId(url: string): string | null {
