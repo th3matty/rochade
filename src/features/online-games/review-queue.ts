@@ -1,6 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
-import { readAccountText } from '@/features/account/account-sync'
 import { terminalScore, type PlyEval } from '@/features/analysis/review'
 import { REVIEW_DEPTH } from '@/features/analysis/use-review'
 import { viewPosition } from '@/features/board/position'
@@ -8,9 +7,9 @@ import { Engine } from '@/features/engine/engine'
 import { scoreForWhite } from '@/features/engine/uci'
 import { detectBuild } from '@/features/engine/use-analysis'
 import { insertCards } from '@/features/training/cards-api'
-import { fetchGamePgn, type MonthCache } from './chesscom'
+import type { MonthCache } from './chesscom'
 import { ALSO_LINES, alsoGood, chooseCards, positionRef, readGameLine, type Found, type GameLine } from './game-cards'
-import { fetchLichessPgn } from './lichess'
+import { readOnlinePgn } from './open-game'
 import { ONLINE_GAMES_KEY, saveReview, type OnlineGameLine, type ReviewOutcome } from './online-games-api'
 
 /**
@@ -79,13 +78,6 @@ async function evaluate(running: Engine, line: GameLine): Promise<PlyEval[]> {
   return evals
 }
 
-/** The PGN of a game, read again from its site; null when the site no longer returns it. */
-async function readPgn(game: OnlineGameLine, months: MonthCache): Promise<string | null> {
-  if (game.source === 'lichess') return fetchLichessPgn(game.url)
-  const player = game.player ?? readAccountText('chesscom')
-  return player ? fetchGamePgn(player, game, months) : null
-}
-
 /**
  * Stores the cards a review found and records the review on the game's line. `found` is null
  * for a game its site no longer returns.
@@ -140,7 +132,7 @@ async function run(queryClient: QueryClient, running: Engine): Promise<void> {
       const started = performance.now()
 
       step = 'fetch'
-      const pgn = await readPgn(game, months)
+      const pgn = await readOnlinePgn(game, months)
       const line = pgn ? readGameLine(pgn) : null
 
       let found: Found | null = null

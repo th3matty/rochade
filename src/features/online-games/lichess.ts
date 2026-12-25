@@ -1,7 +1,7 @@
 import type { Mark, PlyEval } from '@/features/analysis/review'
 import type { Score } from '@/features/engine/uci'
 import { TooManyRequests, UnknownPlayer, type FetchChoice, type OnlineGame, type Range, type TimeClass } from './chesscom'
-import { chooseCards, readGameLine, type Found } from './game-cards'
+import { chooseCards, readGameLine, type Found, type GameLine } from './game-cards'
 
 /**
  * The latest games of a Lichess username, read from the site's public export in the browser.
@@ -78,23 +78,32 @@ function line(game: LichessGame, name: string, speeds: Set<string>): OnlineGame 
 }
 
 /**
- * What the analysis of Lichess finds in the own moves: its marks, and for mistakes and
- * blunders its better move. Which of them become cards is decided as for a game reviewed here.
+ * The analysis of Lichess as one evaluation per position, starting position first, with the
+ * site's better move and its mark for each move. Null for a game without analysis.
  */
-function analysed(game: LichessGame, myColor: OnlineGame['myColor']): Found | undefined {
+function readAnalysis(game: LichessGame): { line: GameLine; evals: PlyEval[]; marks: (Mark | null)[] } | null {
   const analysis = Array.isArray(game.analysis) ? game.analysis : []
-  const moves = analysis.length > 0 && game.moves ? readGameLine(game.moves) : null
-  if (!moves) return undefined
+  const line = analysis.length > 0 && game.moves ? readGameLine(game.moves) : null
+  if (!line) return null
   // Lichess does not evaluate the starting position; an entry without a number keeps the one before.
   const evals: PlyEval[] = [{ score: { type: 'cp', value: 0 } }]
   const marks: (Mark | null)[] = []
-  analysis.slice(0, moves.moves.length).forEach((entry, index) => {
+  analysis.slice(0, line.moves.length).forEach((entry, index) => {
     const score: Score = typeof entry.mate === 'number' ? { type: 'mate', value: entry.mate } : typeof entry.eval === 'number' ? { type: 'cp', value: entry.eval } : evals[index].score
     evals.push({ score })
     evals[index].best = typeof entry.best === 'string' ? entry.best : undefined
     marks.push(MARKS[entry.judgment?.name ?? ''] ?? null)
   })
-  return chooseCards(moves, evals, myColor, marks)
+  return { line, evals, marks }
+}
+
+/**
+ * What the analysis of Lichess finds in the own moves: its marks, and for mistakes and
+ * blunders its better move. Which of them become cards is decided as for a game reviewed here.
+ */
+function analysed(game: LichessGame, myColor: OnlineGame['myColor']): Found | undefined {
+  const read = readAnalysis(game)
+  return read ? chooseCards(read.line, read.evals, myColor, read.marks) : undefined
 }
 
 /**
@@ -136,10 +145,28 @@ export async function fetchLichessGames(username: string, choice: FetchChoice, o
   return found.slice(0, choice.count)
 }
 
+function gameId(url: string): string | null {
+  const id = url.startsWith(`${SITE}/`) ? url.slice(SITE.length + 1) : ''
+  return GAME_ID.test(id) ? id : null
+}
+
+/** The analysis Lichess has of one game, one evaluation per position; null when it has none. */
+export async function fetchLichessEvals(url: string, options: Options = {}): Promise<PlyEval[] | null> {
+  const id = gameId(url)
+  if (!id) return null
+  try {
+    const game = (await (await read(`${SITE}/game/export/${id}?evals=true&clocks=false`, options, 'application/json')).json()) as LichessGame
+    return readAnalysis(game)?.evals ?? null
+  } catch (error) {
+    if (error instanceof UnknownPlayer) return null
+    throw error
+  }
+}
+
 /** The PGN of one game, read again from the site. Null when the site no longer returns the game. */
 export async function fetchLichessPgn(url: string, options: Options = {}): Promise<string | null> {
-  const id = url.startsWith(`${SITE}/`) ? url.slice(SITE.length + 1) : ''
-  if (!GAME_ID.test(id)) return null
+  const id = gameId(url)
+  if (!id) return null
   try {
     return (await (await read(`${SITE}/game/export/${id}?clocks=false&evals=false`, options)).text()) || null
   } catch (error) {

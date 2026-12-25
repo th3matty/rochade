@@ -16,11 +16,13 @@ import { Board, type Arrow } from '@/features/board/board'
 import { INITIAL_FEN, lineToSan, writePgn, type Color } from '@/features/board/position'
 import { formatScore, scoreForWhite } from '@/features/engine/uci'
 import { useAnalysis } from '@/features/engine/use-analysis'
-import { useDeleteGame, useSaveVariations, useSetMyColor, useStoredGame } from '@/features/games/games-api'
+import { useDeleteGame, useKeepGame, useSaveAnalysis, useSaveVariations, useSetMyColor, useStoredGame } from '@/features/games/games-api'
 import { colorByName, parseNames, readPlayerNames } from '@/features/games/my-color'
 import { useRepertoireBook } from '@/features/repertoire/repertoire-api'
 import { checkRepertoire, type GameStep } from '@/features/repertoire/repertoire-check'
 import { epdOf } from '@/features/repertoire/repertoire-tree'
+import { SITE_NAME } from '@/features/online-games/chesscom'
+import { useOpenedGame } from '@/features/online-games/open-game'
 import { mistakeCard, type MistakeCard } from '@/features/games/mistake-card'
 import { findAlsoGood } from '@/features/analysis/also-good'
 import { confirmAction, toast } from '@/lib/feedback'
@@ -30,9 +32,10 @@ import { useCreateCards, useGameCardRefs } from '@/features/training/cards-api'
 const EvalGraph = lazy(() => import('@/features/analysis/eval-graph').then((module) => ({ default: module.EvalGraph })))
 
 export const Route = createFileRoute('/_app/analysis')({
-  // ?game=<id> opens a game from the library.
-  validateSearch: (search: Record<string, unknown>): { game?: string; fen?: string } => ({
+  // ?game=<id> opens a game from the library, ?online=<id> a fetched game read again from its site.
+  validateSearch: (search: Record<string, unknown>): { game?: string; fen?: string; online?: string } => ({
     ...(typeof search.game === 'string' && search.game ? { game: search.game } : {}),
+    ...(typeof search.online === 'string' && search.online ? { online: search.online } : {}),
     ...(typeof search.fen === 'string' && search.fen ? { fen: search.fen } : {}),
   }),
   component: Analysis,
@@ -57,7 +60,11 @@ function Analysis() {
   }, [tree])
   const fens = useMemo(() => mainline.map((id) => tree.nodes[id].fen), [mainline, tree])
   const firstPly = tree.nodes[ROOT].ply + 1
-  const review = useReview({ fens, firstPly, version: game.version, gameId: game.sourceId })
+  const { game: gameId, fen: openFen, online: onlineId } = Route.useSearch()
+  // A fetched game: read again from its site, shown and reviewed like any game, and not stored.
+  const opening = useOpenedGame(onlineId)
+  const onlineGame = opening.game && opening.game.line.id === game.onlineId ? opening.game : null
+  const review = useReview({ fens, firstPly, version: game.version, gameId: game.sourceId, given: onlineGame?.evals })
   const reviewed = useMemo(() => {
     if (!review.evals) return null
     const moveMarks = markMoves(review.evals, firstPly)
@@ -73,7 +80,6 @@ function Analysis() {
   // The live engine rests while a review runs, so the two do not compete for the processor.
   const analysis = useAnalysis(view.fen, engineOn && review.status !== 'running')
 
-  const { game: gameId, fen: openFen } = Route.useSearch()
   const stored = useStoredGame(gameId)
   const storedGame = stored.data
   const { load } = game
@@ -91,6 +97,13 @@ function Analysis() {
     if (openFen) load(openFen)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openFen])
+  const openedId = opening.game?.line.id
+  useEffect(() => {
+    if (!opening.game) return
+    // The board is shown from your side of the game.
+    if (load(opening.game.pgn, undefined, opening.game.line.id).ok) setOrientation(opening.game.line.myColor)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openedId])
   const storedMissing = gameId !== undefined && (stored.isError || storedGame === null)
 
   const score = analysis.info ? scoreForWhite(analysis.info.score, view.turn) : null
@@ -122,7 +135,7 @@ function Analysis() {
 
   // Which side of a library game was yours; from that, where the game leaves your repertoire.
   const libraryGame = storedGame && storedGame.id === game.sourceId ? storedGame : null
-  const mySide = libraryGame?.my_color ?? null
+  const mySide = libraryGame?.my_color ?? onlineGame?.line.myColor ?? null
   const myColor = mySide === 'neither' ? null : mySide
   const setMyColor = useSetMyColor()
   const { mutate: saveMyColor } = setMyColor
@@ -187,6 +200,25 @@ function Analysis() {
       },
     })
   }
+  // "Keep in library" stores a fetched game like one imported as PGN, with the review shown for it.
+  const keepGame = useKeepGame()
+  const { mutate: saveAnalysis } = useSaveAnalysis()
+  function onKeep() {
+    if (!onlineGame) return
+    const { evals, given, depth } = review
+    keepGame.mutate(
+      { pgn: onlineGame.pgn, source: onlineGame.line.source, myColor: onlineGame.line.myColor },
+      {
+        onSuccess: (id) => {
+          if (evals && evals.length === fens.length) {
+            saveAnalysis({ gameId: id, engine: given ? 'lichess' : 'stockfish-19', depth, evals, summary: summarize(markMoves(evals, firstPly), firstPly) })
+          }
+          toast(t('analysis.online.kept'))
+          void navigate({ to: '/analysis', search: { game: id } })
+        },
+      },
+    )
+  }
   const addCard = useCreateCards('game')
   /** True while the engine looks for the moves that are as good as the card's answer. */
   const [findingAlso, setFindingAlso] = useState(false)
@@ -225,7 +257,20 @@ function Analysis() {
       </div>
 
       <aside className="flex w-full min-w-0 flex-1 flex-col lg:min-w-64 gap-4">
-        {storedMissing ? <p role="alert" className="text-sm text-destructive">{t('analysis.gameNotFound')}</p> : null}
+        {storedMissing || opening.status === 'unknown' ? <p role="alert" className="text-sm text-destructive">{t('analysis.gameNotFound')}</p> : null}
+        {opening.status === 'loading' && opening.line ? <p role="status" className="text-sm text-muted-foreground">{t('analysis.online.loading', { site: SITE_NAME[opening.line.source] })}</p> : null}
+        {opening.status === 'gone' && opening.line ? <p role="alert" className="text-sm text-destructive">{t('analysis.online.gone', { site: SITE_NAME[opening.line.source] })}</p> : null}
+        {opening.status === 'failed' ? <p role="alert" className="text-sm text-destructive">{t('analysis.online.failed')}</p> : null}
+        {onlineGame ? (
+          <section className="flex flex-col items-start gap-2 rounded-lg border p-4 text-sm" data-testid="online-game">
+            <p>
+              {t('analysis.online.from', { site: SITE_NAME[onlineGame.line.source] })}{' '}
+              <a href={onlineGame.line.url} target="_blank" rel="noopener noreferrer" className="font-medium hover:underline">{t('analysis.online.atSite', { site: SITE_NAME[onlineGame.line.source] })} ›</a>
+            </p>
+            <Button size="sm" variant="outline" disabled={keepGame.isPending} onClick={onKeep}>{t('analysis.online.keep')}</Button>
+            {keepGame.isError ? <p role="alert" className="text-destructive">{t('analysis.online.keepError')}</p> : null}
+          </section>
+        ) : null}
         <section className="rounded-lg border p-4">
           <div className="flex items-baseline justify-between">
             <span className="font-mono text-2xl font-semibold" data-testid="score">
@@ -261,9 +306,10 @@ function Analysis() {
           ) : (
             <p className="text-sm text-muted-foreground">{t('analysis.noMoves')}</p>
           )}
-          {libraryGame ? (
+          {libraryGame || onlineGame ? (
             <div className="mt-3 flex flex-col items-start gap-2 border-t pt-3 text-sm" data-testid="repertoire-check">
-              <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t('analysis.repertoire.youPlayed')}>
+              {onlineGame ? <p className="text-muted-foreground">{t(`games.online.color.${onlineGame.line.myColor}`)}</p> : null}
+              {libraryGame ? <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t('analysis.repertoire.youPlayed')}>
                 <span className="mr-1 text-muted-foreground">{t('analysis.repertoire.youPlayed')}</span>
                 {(['white', 'black', 'neither'] as const).map((side) => (
                   <Button
@@ -278,7 +324,7 @@ function Analysis() {
                     {t(`analysis.repertoire.side.${side}`)}
                   </Button>
                 ))}
-              </div>
+              </div> : null}
               {setMyColor.isError ? <p role="alert" className="text-destructive">{t('analysis.repertoire.saveError')}</p> : null}
               {myColor && repertoire ? (
                 <>
@@ -328,7 +374,14 @@ function Analysis() {
                   {t('analysis.review.running', review.progress)}
                 </span>
               ) : review.status === 'done' ? (
-                <span className="text-xs text-muted-foreground">{t('analysis.review.depth', { depth: review.depth })}</span>
+                review.given ? (
+                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                    {t('analysis.online.analysis')}
+                    <Button variant="outline" size="sm" onClick={review.start}>{t('analysis.review.start')}</Button>
+                  </span>
+                ) : (
+                  <span className="text-xs text-muted-foreground">{t('analysis.review.depth', { depth: review.depth })}</span>
+                )
               ) : (
                 <Button variant="outline" size="sm" onClick={review.start}>
                   {t('analysis.review.start')}
@@ -400,7 +453,7 @@ function Analysis() {
                       ) : null}
                     </div>
                     {cursorMark && !cursorMine ? <p className="text-xs text-muted-foreground">{t('analysis.card.opponent')}</p> : null}
-                    {cursorMark && !game.sourceId ? <p className="text-xs text-muted-foreground">{t('analysis.card.libraryOnly')}</p> : null}
+                    {cursorMark && !game.sourceId ? <p className="text-xs text-muted-foreground">{t(onlineGame ? 'analysis.online.cards' : 'analysis.card.libraryOnly')}</p> : null}
                     {addCard.isError ? <p role="alert" className="text-destructive">{t('analysis.card.error')}</p> : null}
                   </div>
                 ) : null}

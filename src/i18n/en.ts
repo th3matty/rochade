@@ -52,6 +52,18 @@ export const en = {
   },
   nav: { home: 'Today', train: 'Training', games: 'Games', repertoire: 'Repertoire', repertoires: 'Repertoires', course: 'Book', analysis: 'Analysis', menu: 'Menu', settings: 'Settings', progress: 'Progress' },
   analysis: {
+    online: {
+      cards: 'To make a card from this move yourself, keep the game in the library first.',
+      loading: 'Fetching the game from {{site}}…',
+      gone: '{{site}} no longer returns this game.',
+      failed: 'The game could not be fetched. Try again later.',
+      from: 'A game fetched from {{site}}. Nothing of it is stored here.',
+      atSite: 'Show at {{site}}',
+      keep: 'Keep in library',
+      kept: 'The game is now in your library.',
+      keepError: 'The game could not be stored.',
+      analysis: 'Analysis from Lichess',
+    },
     loadingFull: 'The full engine is about 94 MB. The first start downloads it; after that it starts at once.',
     depth: 'Depth {{depth}}',
     status: { off: 'Engine off', loading: 'Loading engine…', running: 'Thinking…', error: 'Engine failed to load' },
@@ -158,6 +170,8 @@ export const en = {
     opening: 'Opening',
     tabs: { online: 'Online games', library: 'Library', openings: 'Openings' },
     online: {
+      open: 'Open in Rochade',
+      openShort: 'Open',
       empty: 'No games fetched yet. Enter your Chess.com or Lichess username in the settings to fetch your latest games.',
       toSettings: 'To the settings',
       color: { white: 'You had White', black: 'You had Black' },

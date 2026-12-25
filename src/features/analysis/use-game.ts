@@ -13,6 +13,8 @@ type State = {
   version: number
   /** Id of the library game this tree was loaded from, if any. */
   sourceId?: string
+  /** Id of the line of the fetched game this tree was read from, if any. Such a game is not stored. */
+  onlineId?: string
   /** Counts the changes made to the tree since it was loaded: moves added, lines removed or reordered. */
   edits: number
 }
@@ -23,7 +25,7 @@ type Action =
   | { type: 'step'; to: TreeStep }
   | { type: 'remove' }
   | { type: 'promote' }
-  | { type: 'load'; tree: GameTree; players: Players; sourceId?: string }
+  | { type: 'load'; tree: GameTree; players: Players; sourceId?: string; onlineId?: string }
 
 const EMPTY: State = { tree: emptyTree(INITIAL_FEN), cursor: ROOT, players: {}, version: 0, edits: 0 }
 
@@ -63,7 +65,7 @@ function reducer(state: State, action: Action): State {
     case 'step':
       return { ...state, cursor: stepFrom(tree, cursor, action.to) }
     case 'load':
-      return { tree: action.tree, cursor: ROOT, players: action.players, version: state.version + 1, sourceId: action.sourceId, edits: 0 }
+      return { tree: action.tree, cursor: ROOT, players: action.players, version: state.version + 1, sourceId: action.sourceId, onlineId: action.onlineId, edits: 0 }
   }
 }
 
@@ -90,6 +92,7 @@ export function useGame() {
     players: state.players,
     version: state.version,
     sourceId: state.sourceId,
+    onlineId: state.onlineId,
     edits: state.edits,
     /** Whether the move under the cursor was added to the game and can be removed with what follows it. */
     canRemove: canRemove(state.tree, state.cursor),
@@ -101,8 +104,8 @@ export function useGame() {
     goTo: (cursor: number) => dispatch({ type: 'goto', cursor }),
     step: (to: TreeStep) => dispatch({ type: 'step', to }),
     reset: () => dispatch({ type: 'load', tree: EMPTY.tree, players: {} }),
-    /** Accepts a FEN (one position) or a PGN (a game with its moves). `sourceId` names the library game it came from. */
-    load: (input: string, sourceId?: string): LoadResult => {
+    /** Accepts a FEN (one position) or a PGN (a game with its moves). `sourceId` names the library game it came from, `onlineId` the line of a fetched game. */
+    load: (input: string, sourceId?: string, onlineId?: string): LoadResult => {
       const text = input.trim()
       const position = viewPosition(text)
       if (position) {
@@ -114,7 +117,7 @@ export function useGame() {
         return game.error === 'illegal' ? { ok: false, reason: 'illegal', san: game.san, ply: game.ply } : { ok: false, reason: 'invalid' }
       }
       const { white, black, result } = game
-      dispatch({ type: 'load', tree: treeFromGame(game), players: { white, black, result }, sourceId })
+      dispatch({ type: 'load', tree: treeFromGame(game), players: { white, black, result }, sourceId, onlineId })
       return { ok: true }
     },
   }

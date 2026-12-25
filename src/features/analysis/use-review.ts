@@ -18,6 +18,8 @@ type Options = {
   version: number
   /** Library game on the board; its review is read from and saved to the database. */
   gameId?: string
+  /** A review made elsewhere (the analysis of Lichess); shown until a review is run here. */
+  given?: PlyEval[] | null
 }
 
 export type Review = {
@@ -28,11 +30,13 @@ export type Review = {
   progress: { done: number; total: number } | null
   /** True when the review ran but could not be stored. */
   saveFailed: boolean
+  /** The evaluations shown are the ones given, not from a review here. */
+  given: boolean
   start: () => void
 }
 
 /** Reviews the main line with its own engine instance and keeps the result with the game. */
-export function useReview({ fens, firstPly, version, gameId }: Options): Review {
+export function useReview({ fens, firstPly, version, gameId, given }: Options): Review {
   const stored = useStoredAnalysis(gameId)
   const save = useSaveAnalysis()
   const [local, setLocal] = useState<{ version: number; evals: PlyEval[] } | null>(null)
@@ -91,7 +95,8 @@ export function useReview({ fens, firstPly, version, gameId }: Options): Review 
   const fresh = local && local.version === version ? local.evals : null
   // A stored review only fits while the main line still has the positions it was made for.
   const kept = gameId && stored.data && stored.data.evals.length <= fens.length ? stored.data : null
-  const evals = fresh ?? kept?.evals ?? null
+  const outside = !fresh && !kept && given && given.length <= fens.length ? given : null
+  const evals = fresh ?? kept?.evals ?? outside
 
   return {
     status: running ? (running.failed ? 'error' : 'running') : evals ? 'done' : 'idle',
@@ -99,6 +104,7 @@ export function useReview({ fens, firstPly, version, gameId }: Options): Review 
     depth: fresh ? REVIEW_DEPTH : (kept?.depth ?? REVIEW_DEPTH),
     progress: running && !running.failed ? { done: running.done, total: running.total } : null,
     saveFailed: save.isError && fresh !== null,
+    given: outside !== null,
     start: () => void start(),
   }
 }

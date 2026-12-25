@@ -54,6 +54,18 @@ export const de: Translation = {
   },
   nav: { home: 'Heute', train: 'Training', games: 'Partien', repertoire: 'Repertoire', repertoires: 'Repertoires', course: 'Buch', analysis: 'Analyse', menu: 'Menü', settings: 'Einstellungen', progress: 'Fortschritt' },
   analysis: {
+    online: {
+      cards: 'Um aus diesem Zug selbst eine Karte zu machen, behalte die Partie zuerst in der Bibliothek.',
+      loading: 'Die Partie wird von {{site}} geholt…',
+      gone: '{{site}} liefert diese Partie nicht mehr.',
+      failed: 'Die Partie konnte nicht geholt werden. Versuche es später noch einmal.',
+      from: 'Eine von {{site}} geholte Partie. Hier wird nichts davon gespeichert.',
+      atSite: 'Bei {{site}} ansehen',
+      keep: 'In der Bibliothek behalten',
+      kept: 'Die Partie ist jetzt in deiner Bibliothek.',
+      keepError: 'Die Partie konnte nicht gespeichert werden.',
+      analysis: 'Analyse von Lichess',
+    },
     loadingFull: 'Die volle Engine ist etwa 94 MB groß. Beim ersten Start wird sie geladen; danach startet sie sofort.',
     depth: 'Tiefe {{depth}}',
     status: { off: 'Engine aus', loading: 'Engine lädt…', running: 'Rechnet…', error: 'Engine konnte nicht geladen werden' },
@@ -160,6 +172,8 @@ export const de: Translation = {
     opening: 'Eröffnung',
     tabs: { online: 'Online-Partien', library: 'Bibliothek', openings: 'Eröffnungen' },
     online: {
+      open: 'In Rochade öffnen',
+      openShort: 'Öffnen',
       empty: 'Noch keine Partien abgerufen. Trage in den Einstellungen deinen Benutzernamen bei Chess.com oder Lichess ein, um deine letzten Partien abzurufen.',
       toSettings: 'Zu den Einstellungen',
       color: { white: 'Du hattest Weiß', black: 'Du hattest Schwarz' },

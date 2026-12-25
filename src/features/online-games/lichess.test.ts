@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TooManyRequests, UnknownPlayer } from './chesscom'
-import { fetchLichessGames, fetchLichessPgn, type LichessGame } from './lichess'
+import { fetchLichessEvals, fetchLichessGames, fetchLichessPgn, type LichessGame } from './lichess'
 
 const GAMES = 'https://lichess.org/api/games/user/anna_example'
 
@@ -168,6 +168,22 @@ describe('fetchLichessPgn', () => {
     expect(await fetchLichessPgn('https://lichess.org/abcd1234', { fetcher: server(404).fetcher })).toBeNull()
     expect(await fetchLichessPgn('https://lichess.org/../x', { fetcher })).toBeNull()
     await expect(fetchLichessPgn('https://lichess.org/abcd1234', { fetcher: server(429).fetcher })).rejects.toBeInstanceOf(TooManyRequests)
+  })
+})
+
+describe('fetchLichessEvals', () => {
+  it('reads the analysis of one game as an evaluation per position, and gives null without one', async () => {
+    const analysed = JSON.stringify({ moves: 'e4 e5 Qh5', analysis: [{ eval: 20 }, { eval: 25, best: 'e7e5' }, { mate: -3 }] })
+    const { asked, fetcher } = server(analysed)
+    expect(await fetchLichessEvals('https://lichess.org/abcd1234', { fetcher })).toEqual([
+      { score: { type: 'cp', value: 0 } },
+      { score: { type: 'cp', value: 20 }, best: 'e7e5' },
+      { score: { type: 'cp', value: 25 } },
+      { score: { type: 'mate', value: -3 } },
+    ])
+    expect(asked[0].url).toBe('https://lichess.org/game/export/abcd1234?evals=true&clocks=false')
+    expect(await fetchLichessEvals('https://lichess.org/abcd1234', { fetcher: server(JSON.stringify({ moves: 'e4 e5' })).fetcher })).toBeNull()
+    expect(await fetchLichessEvals('https://lichess.org/abcd1234', { fetcher: server(404).fetcher })).toBeNull()
   })
 })
 

@@ -194,6 +194,13 @@ export function OnlineGameList() {
         const control = readTimeControl(game.timeControl)
         const time = control === null ? null : 'clock' in control ? control.clock : t('games.online.perMove', { count: control.days })
         const result = outcome(game)
+        const site = (
+          <a href={game.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 font-medium hover:underline">
+            {SITE_NAME[game.source]}
+            <ExternalLinkIcon className="size-3.5" aria-hidden />
+            <span className="sr-only">{t('games.online.newTab')}</span>
+          </a>
+        )
         return (
           // On a narrow screen time control and opening drop to a second row, the review to a third.
           <li key={game.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2">
@@ -207,14 +214,18 @@ export function OnlineGameList() {
               />
               <span className={result === 'won' ? 'font-medium' : result === 'lost' ? 'text-destructive' : 'text-muted-foreground'}>{t(`games.online.${result}`)}</span>
             </span>
-            <a href={game.url} target="_blank" rel="noopener noreferrer" className="ml-auto flex shrink-0 items-center gap-1 font-medium hover:underline sm:order-last sm:ml-0">
-              {SITE_NAME[game.source]}
-              <ExternalLinkIcon className="size-3.5" aria-hidden />
-              <span className="sr-only">{t('games.online.newTab')}</span>
-            </a>
+            {/* On a narrow screen the link to the site ends the second row; from "sm" on both links end the line. */}
+            <span className="ml-auto flex shrink-0 items-center justify-end gap-3 sm:order-last sm:ml-0 sm:w-36 lg:w-60">
+              <Link to="/analysis" search={{ online: game.id }} className="font-medium hover:underline" aria-label={t('games.online.open')}>
+                <span className="lg:hidden">{t('games.online.openShort')}</span>
+                <span className="hidden lg:inline">{t('games.online.open')}</span>
+              </Link>
+              <span className="hidden sm:flex">{site}</span>
+            </span>
             <span className="flex w-full min-w-0 gap-x-3 text-muted-foreground sm:w-auto sm:flex-1">
               <span className="shrink-0 sm:w-36">{[t(`games.online.timeClass.${game.timeClass}`), time].filter(Boolean).join(' · ')}</span>
-              <span className="min-w-0 truncate">{[game.eco, game.opening].filter(Boolean).join(' · ') || '–'}</span>
+              <span className="min-w-0 flex-1 truncate">{[game.eco, game.opening].filter(Boolean).join(' · ') || '–'}</span>
+              <span className="shrink-0 text-foreground sm:hidden">{site}</span>
             </span>
             <span className="flex w-full items-center gap-x-3 sm:w-52 sm:shrink-0" data-testid="game-review">
               <ReviewCell game={game} inWork={queue.current === game.id} open={unfolded === game.id} onToggle={() => setUnfolded(unfolded === game.id ? null : game.id)} />

@@ -7,7 +7,7 @@ import { readPgnGames, type ImportFailure, type ImportGame } from './pgn-import'
 
 /** The games table: listing, opening one game, importing PGN. */
 
-export type GameSource = 'paste' | 'file'
+export type GameSource = 'paste' | 'file' | 'chesscom' | 'lichess'
 
 export type GameListItem = {
   id: string
@@ -142,6 +142,33 @@ export function useImportPgn() {
     onSuccess: (outcome) => {
       if (outcome.imported > 0) void queryClient.invalidateQueries({ queryKey: ['games'], exact: true })
     },
+  })
+}
+
+export class NotAGame extends Error {}
+
+/**
+ * Stores one game read from a chess site like a game imported as PGN, with your side of it,
+ * and returns its id in the library. A game already there is left as it is.
+ */
+async function keepGame({ pgn, source, myColor }: { pgn: string; source: GameSource; myColor: Color }): Promise<string> {
+  const game = (await readPgnGames(pgn)).games.at(0)
+  if (!game) throw new NotAGame()
+  const db = requireSupabase()
+  const row = { source, my_color: myColor, pgn: game.pgn, headers: game.headers, white: game.white, black: game.black, result: game.result, eco: game.eco, played_at: game.playedAt, pgn_hash: game.hash }
+  const { error } = await db.from('games').upsert([row], { onConflict: 'user_id,pgn_hash', ignoreDuplicates: true })
+  if (error) throw error
+  const stored = await db.from('games').select('id').eq('pgn_hash', game.hash).limit(1).maybeSingle()
+  if (stored.error) throw stored.error
+  if (!stored.data) throw new Error('The game was not stored')
+  return (stored.data as { id: string }).id
+}
+
+export function useKeepGame() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: keepGame,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['games'], exact: true }),
   })
 }
 
