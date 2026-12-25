@@ -98,7 +98,7 @@ test('a site that cannot be read leaves the earlier report as it is', async ({ p
   await page.goto('/games?tab=openings')
   await expect(page.getByTestId('report-built')).toContainText('from 6 games (6 from Lichess).')
   await page.getByRole('button', { name: 'Build again' }).click()
-  await expect(page.getByRole('alert')).toHaveText('The games could not be fetched from Lichess. Try again later.')
+  await expect(page.getByRole('alert').filter({ hasText: 'Lichess' })).toHaveText('The games could not be fetched from Lichess. Try again later.')
   await expect(page.getByTestId('report-positions')).toContainText('d4 6× · 75 %')
   expect(db.rows('opening_reports')[0].lichess_games).toBe(6)
 })

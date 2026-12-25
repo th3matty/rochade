@@ -13,13 +13,13 @@ const INSERT_BATCH = 500
 // Supabase returns at most 1000 rows per request by default.
 const PAGE = 1000
 
-async function listRepertoires(): Promise<Repertoire[]> {
+export async function listRepertoires(): Promise<Repertoire[]> {
   const { data, error } = await requireSupabase().from('repertoires').select('id, color, name').order('created_at')
   if (error) throw error
   return data as Repertoire[]
 }
 
-async function listMoves(repertoireId: string): Promise<MoveRow[]> {
+export async function listMoves(repertoireId: string): Promise<MoveRow[]> {
   const rows: MoveRow[] = []
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await requireSupabase()
@@ -248,28 +248,34 @@ export function useReorderRepertoireMoves(repertoireId: string) {
   })
 }
 
+/** A move of a repertoire as the book and the opening report need it. */
+export type BookRow = { repertoire_id: string; from_epd: string; san: string; to_epd: string }
+
+/** Every move of the repertoires of one colour, the main choice of a position first. */
+export async function listBookRows(color: Color): Promise<BookRow[]> {
+  const ids = (await listRepertoires()).filter((item) => item.color === color).map((item) => item.id)
+  const rows: BookRow[] = []
+  for (let from = 0; ids.length > 0; from += PAGE) {
+    const { data, error } = await requireSupabase()
+      .from('repertoire_moves')
+      .select('repertoire_id, from_epd, san, to_epd')
+      .in('repertoire_id', ids)
+      .order('sort')
+      .order('created_at')
+      .order('id')
+      .range(from, from + PAGE - 1)
+    if (error) throw error
+    rows.push(...(data as BookRow[]))
+    if (data.length < PAGE) break
+  }
+  return rows
+}
+
 /** Every move of the repertoires of one colour, by the position it is played from. */
 export function useRepertoireBook(color: Color | null) {
   return useQuery({
     queryKey: ['repertoires', 'book', color],
     enabled: color !== null,
-    queryFn: async (): Promise<RepertoireBook> => {
-      const ids = (await listRepertoires()).filter((item) => item.color === color).map((item) => item.id)
-      const rows: { repertoire_id: string; from_epd: string; san: string }[] = []
-      for (let from = 0; ids.length > 0; from += PAGE) {
-        const { data, error } = await requireSupabase()
-          .from('repertoire_moves')
-          .select('repertoire_id, from_epd, san')
-          .in('repertoire_id', ids)
-          .order('sort')
-          .order('created_at')
-          .order('id')
-          .range(from, from + PAGE - 1)
-        if (error) throw error
-        rows.push(...(data as typeof rows))
-        if (data.length < PAGE) break
-      }
-      return buildBook(rows)
-    },
+    queryFn: async (): Promise<RepertoireBook> => buildBook(await listBookRows(color!)),
   })
 }

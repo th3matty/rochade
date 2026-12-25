@@ -1,12 +1,18 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { readAccountText, useAccountVersion } from '@/features/account/account-sync'
 import { SITE_NAME, type Site } from '@/features/online-games/chesscom'
+import { REVIEW_DEPTH } from '@/features/analysis/use-review'
+import { listBookRows } from '@/features/repertoire/repertoire-api'
 import { toast } from '@/lib/feedback'
 import { startReportBuild, stopReportBuild, useReportBuild, type BuildSource } from './build-report'
+import { pauseReportEvaluation, reportSpots, startReportEvaluation, useReportEvaluation, waitingSpots } from './evaluate-report'
+import { losingGround, type Ground } from './ground'
+import { addToRepertoire, makeGroundCard } from './ground-actions'
+import { linesOf, markOf, type RepertoireLines } from './repertoire-marks'
 import { played, reached, score, type PositionRow, type ReportColor } from './report'
 import { useOpeningReport, type OpeningReport } from './report-api'
 
@@ -51,7 +57,98 @@ function BuildStatus({ sources }: { sources: BuildSource[] }) {
   )
 }
 
-function Position({ row }: { row: PositionRow }) {
+/** What the engine found in the report so far, with the way to pause it; or why it stopped. */
+function EvaluationStatus({ report }: { report: OpeningReport }) {
+  const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
+  const evaluation = useReportEvaluation()
+  const number = new Intl.NumberFormat(i18n.language)
+  if (report.evals === null) return <p className="text-sm text-muted-foreground">{t('games.openings.evaluation.unavailable')}</p>
+  const total = reportSpots(report.report).length
+  if (total === 0) return null
+  const counts = { done: number.format(total - waitingSpots(report).length), total: number.format(total), depth: REVIEW_DEPTH }
+  const { status } = evaluation
+  const open = total - waitingSpots(report).length < total
+  return (
+    <div className="flex flex-col gap-1 text-sm" data-testid="report-evaluation">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p role="status" className={status === 'running' ? undefined : 'text-muted-foreground'}>
+          {t(`games.openings.evaluation.${!open ? 'done' : status === 'full' ? 'full' : status === 'running' ? 'running' : 'waiting'}`, counts)}
+        </p>
+        {open && status === 'running' ? <Button size="sm" variant="outline" onClick={pauseReportEvaluation}>{t('games.online.review.pause')}</Button> : null}
+        {open && (status === 'paused' || status === 'failed') ? <Button size="sm" variant="outline" onClick={() => startReportEvaluation(queryClient, true)}>{t('games.online.review.resume')}</Button> : null}
+      </div>
+      {open && status === 'failed' && evaluation.failure ? <p role="alert" className="text-destructive">{t(`games.openings.evaluation.error.${evaluation.failure}`)}</p> : null}
+    </div>
+  )
+}
+
+/** What the usual move costs in a position, and the two things one click does about it. */
+function GroundLine({ ground, lines }: { ground: Ground; lines: RepertoireLines | undefined }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [busy, setBusy] = useState<'repertoire' | 'card' | null>(null)
+  const [carded, setCarded] = useState(false)
+  const known = lines?.book.get(ground.epd)?.find((move) => move.san.replace(/[+#]$/, '') === ground.better)
+
+  const toRepertoire = async () => {
+    setBusy('repertoire')
+    try {
+      const { repertoire } = await addToRepertoire(queryClient, ground, t(`games.openings.ground.newRepertoire.${ground.color}`))
+      toast(t('games.openings.ground.added', { move: ground.better, name: repertoire.name }))
+    } catch (error) {
+      console.warn('The move could not be added to the repertoire.', error)
+      toast(t('games.openings.ground.addFailed'), 'error')
+    }
+    setBusy(null)
+  }
+  const toCard = async () => {
+    setBusy('card')
+    try {
+      toast(t((await makeGroundCard(queryClient, ground)) ? 'games.openings.ground.cardMade' : 'games.openings.ground.cardKnown'))
+      setCarded(true)
+    } catch (error) {
+      console.warn('The card could not be made.', error)
+      toast(t('games.openings.ground.cardFailed'), 'error')
+    }
+    setBusy(null)
+  }
+
+  return (
+    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 sm:pl-[4.25rem]" data-testid="report-ground">
+      <p>{t('games.openings.ground.cost', { move: ground.usual[0], count: ground.cost, better: ground.better })}</p>
+      {known ? (
+        <Link to="/repertoire/$id" params={{ id: known.repertoireId }} search={{ at: ground.epd }} className="text-muted-foreground hover:text-foreground hover:underline">
+          {t('games.openings.ground.inRepertoire', { move: ground.better })} ›
+        </Link>
+      ) : (
+        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void toRepertoire()}>{t('games.openings.ground.toRepertoire', { move: ground.better })}</Button>
+      )}
+      {carded ? <span className="text-muted-foreground">{t('games.openings.ground.hasCard')}</span> : <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void toCard()}>{t('games.openings.ground.makeCard')}</Button>}
+    </div>
+  )
+}
+
+/** Where the own moves were not the repertoire's, or where the repertoire ends, with the way into the repertoire at that place. */
+function RepertoireLine({ row, lines }: { row: PositionRow; lines: RepertoireLines }) {
+  const { t } = useTranslation()
+  const mark = useMemo(() => markOf(row, lines), [row, lines])
+  if (!mark) return null
+  return (
+    <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 sm:pl-[4.25rem]" data-testid="report-repertoire">
+      <p>
+        {mark.kind === 'left'
+          ? t('games.openings.repertoire.left', { count: mark.times, moves: mark.moves.map((move) => `${move[0]} ${t('games.openings.times', { count: played(move) })}`).join(', '), expected: mark.expected.join(', ') })
+          : t('games.openings.repertoire.ends')}
+      </p>
+      <Link to="/repertoire/$id" params={{ id: mark.repertoireId }} search={{ at: mark.at }} className="font-medium hover:underline">
+        {t(`games.openings.repertoire.${mark.kind === 'left' ? 'open' : 'extend'}`)} ›
+      </Link>
+    </div>
+  )
+}
+
+function Position({ row, ground, lines }: { row: PositionRow; ground?: Ground; lines?: RepertoireLines }) {
   const { t } = useTranslation()
   const [path, moves] = row
   const times = reached(row)
@@ -72,6 +169,8 @@ function Position({ row }: { row: PositionRow }) {
           )
         })}
       </ul>
+      {ground ? <GroundLine ground={ground} lines={lines} /> : null}
+      {lines ? <RepertoireLine row={row} lines={lines} /> : null}
     </li>
   )
 }
@@ -80,7 +179,14 @@ function Positions({ report }: { report: OpeningReport }) {
   const { t, i18n } = useTranslation()
   const [color, setColor] = useState<ReportColor>('white')
   const [shown, setShown] = useState(PAGE)
-  const rows = report.report[color]
+  // The repertoires of the colour, to say where the games left them and where they end.
+  const lines = useQuery({ queryKey: ['repertoires', 'lines', color], queryFn: async () => linesOf(await listBookRows(color)) }).data
+  // Where the usual move loses ground comes first, the heaviest loss at the top; then the rest, most reached first.
+  const rows = useMemo(() => {
+    const ground = losingGround(reportSpots(report.report), report.evals ?? {}, color)
+    const first = new Set(ground.map((item) => item.row))
+    return [...ground.map((item) => ({ row: item.row, ground: item })), ...report.report[color].filter((row) => !first.has(row)).map((row) => ({ row, ground: undefined }))]
+  }, [report.report, report.evals, color])
   const number = new Intl.NumberFormat(i18n.language)
   const total = report.games.chesscom + report.games.lichess
   const list = SITES.filter((site) => report.games[site] > 0).map((site) => t('games.openings.from', { games: number.format(report.games[site]), site: SITE_NAME[site] })).join(', ')
@@ -90,6 +196,7 @@ function Positions({ report }: { report: OpeningReport }) {
         {t('games.openings.built', { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(report.builtAt)), games: number.format(total), list })}{' '}
         {report.least > 2 ? `${t('games.openings.least', { least: report.least })} ` : ''}
         {t('games.openings.scoreNote')}
+        {rows.at(0)?.ground ? ` ${t('games.openings.ground.note')}` : ''}
       </p>
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('games.openings.colorLabel')}>
         {COLORS.map((option) => (
@@ -113,8 +220,8 @@ function Positions({ report }: { report: OpeningReport }) {
         <p className="text-sm text-muted-foreground">{t('games.openings.none')}</p>
       ) : (
         <ul className="min-h-0 flex-1 divide-y overflow-y-auto rounded-lg border text-sm" data-testid="report-positions" aria-label={t(`games.openings.color.${color}`)}>
-          {rows.slice(0, shown).map((row) => (
-            <Position key={row[0]} row={row} />
+          {rows.slice(0, shown).map(({ row, ground }) => (
+            <Position key={row[0]} row={row} ground={ground} lines={lines} />
           ))}
           {rows.length > shown ? (
             <li className="px-3 py-2">
@@ -136,6 +243,12 @@ export function OpeningsTab() {
   useAccountVersion()
   const sources: BuildSource[] = SITES.map((site) => ({ site, username: readAccountText(site).trim() })).filter((item) => item.username)
   const busy = build.status === 'running' || build.status === 'saving'
+
+  // The engine goes on with the report at every visit, once the report is there and not being built.
+  const held = report.data || null
+  useEffect(() => {
+    if (held && !busy) startReportEvaluation(queryClient)
+  }, [held, busy, queryClient])
 
   const start = () => startReportBuild(queryClient, sources, (games) => toast(t('games.openings.done', { games: new Intl.NumberFormat(i18n.language).format(games) })))
 
@@ -165,6 +278,7 @@ export function OpeningsTab() {
         </div>
       )}
       <BuildStatus sources={sources} />
+      {report.data && !busy ? <EvaluationStatus report={report.data} /> : null}
       {report.data ? <Positions report={report.data} /> : null}
     </>
   )
