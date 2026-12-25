@@ -53,7 +53,7 @@ test('a game line unfolds its cards as small boards, and a card can be removed',
   await expect(line.getByTestId('line-cards')).toBeHidden()
 })
 
-test('a card on a game line opens in training on its own; one that is not due is only practised', async ({ page, db }) => {
+test('a card on a game line opens in training and the other cards of the game follow; one that is not due is only practised', async ({ page, db }) => {
   const [game] = db.seed('online_games', [
     { source: 'lichess', url: 'https://lichess.org/abcd1234', played_at: '2026-12-12T12:00:00.000Z', time_class: 'rapid', time_control: '600+0', result: '1-0', eco: 'C20', opening: null, my_color: 'white', player: 'anna_example', reviewed_at: '2026-12-13T08:00:00.000Z', inaccuracies: 0, mistakes: 2, blunders: 0, cards: 2 },
   ])
@@ -70,23 +70,24 @@ test('a card on a game line opens in training on its own; one that is not due is
   await line.getByRole('button', { name: '2 cards' }).click()
   await line.getByTestId('line-cards').getByRole('listitem').filter({ hasText: 'Better: d4' }).getByRole('link', { name: 'Train this card' }).click()
 
-  // Only this card, and without touching its schedule.
+  // The card asked for comes first, without touching its schedule: it is not due.
   await expect(page).toHaveURL(new RegExp(`/train\\?card=${ahead.id}`))
   const panel = page.getByTestId('train')
-  await expect(panel).toContainText('1 card left')
+  await expect(panel).toContainText('2 cards left')
   await expect(panel).toContainText('Practice only: this card is not due, so its schedule stays as it is.')
   await expect(page.getByRole('radiogroup', { name: 'Which cards' })).toHaveCount(0)
   await move(page, 'd2', 'd4')
   await page.getByRole('button', { name: 'Next' }).click()
-  await page.getByTestId('train-done').getByRole('link', { name: 'To the games' }).click()
   expect(db.rows('review_logs')).toEqual([])
   expect(ahead.due).toBe(scheduled)
 
-  // A card that is due counts as a review.
-  await line.getByRole('button', { name: '2 cards' }).click()
-  await line.getByTestId('line-cards').getByRole('listitem').filter({ hasText: 'Better: e4' }).getByRole('link', { name: 'Train this card' }).click()
+  // The other card of the game follows; it is due and counts as a review. The repertoire card is not part of this.
+  await expect(panel).toContainText('1 card left')
+  await expect(panel).not.toContainText('Practice only')
   await move(page, 'e2', 'e4')
   await page.getByRole('button', { name: 'Next' }).click()
   await expect(page.getByTestId('train-done')).toContainText('Done: 1 card reviewed.')
   await expect.poll(() => db.rows('review_logs').map((log) => log.card_id)).toEqual([due.id])
+  await page.getByTestId('train-done').getByRole('link', { name: 'To the games' }).click()
+  await expect(page.getByTestId('online-games')).toBeVisible()
 })

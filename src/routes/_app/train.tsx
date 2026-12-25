@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Board, type Arrow } from '@/features/board/board'
 import { playMove, viewPosition, type PositionView, type PromotionPiece, type Shape } from '@/features/board/position'
 import { Button } from '@/components/ui/button'
-import { fetchCard, SESSION_SIZE, useDueCards, useOutboxCount, useReviewCard, type Card } from '@/features/training/cards-api'
+import { fetchCardWithGame, SESSION_SIZE, useDueCards, useOutboxCount, useReviewCard, type Card } from '@/features/training/cards-api'
 
 export const Route = createFileRoute('/_app/train')({
   // ?card=<id> trains one card on its own, as the game lines link to it.
@@ -36,7 +36,7 @@ function readChoice(): Choice {
 
 const takes = (choice: Choice, card: Card) => choice === 'all' || card.kind === choice
 
-type Item = { card: Card; /** Already rated in this session; it only has to be answered correctly once more. */ retry: boolean }
+type Item = { card: Card; /** Already rated in this session; it only has to be answered correctly once more. */ retry: boolean; /** Not due: trained without touching its schedule. */ practice?: boolean }
 type Phase = 'lead' | 'ask' | 'solved'
 
 /** For an account without cards: where cards come from, with the way to each place. */
@@ -71,8 +71,8 @@ function Train() {
 function Session({ cardId }: { cardId?: string }) {
   const { t, i18n } = useTranslation()
   const due = useDueCards()
-  /** The one card asked for by its id; a session of its own. */
-  const single = useQuery({ queryKey: ['cards', 'one', cardId], queryFn: () => fetchCard(cardId!), enabled: cardId !== undefined, staleTime: Infinity, gcTime: 0 })
+  /** The card asked for by its id and the other cards of its game; a session of its own. */
+  const single = useQuery({ queryKey: ['cards', 'one', cardId], queryFn: () => fetchCardWithGame(cardId!), enabled: cardId !== undefined, staleTime: Infinity, gcTime: 0 })
   const reviewCard = useReviewCard()
   /** The session's cards; the first one is on the board. Null until the due cards have arrived. */
   const [queue, setQueue] = useState<Item[] | null>(null)
@@ -95,7 +95,7 @@ function Session({ cardId }: { cardId?: string }) {
   const session = (kind: Choice, cards: Card[]) => cards.filter((card) => takes(kind, card) && !rated.has(card.id)).slice(0, SESSION_SIZE).map((card) => ({ card, retry: false }))
   if (queue === null && cardId !== undefined) {
     // A card that is not due is only practised: its schedule stays as it is.
-    if (single.data !== undefined) setQueue(single.data ? [{ card: single.data.card, retry: !single.data.due }] : [])
+    if (single.data !== undefined) setQueue(single.data.map(({ card, due }) => ({ card, retry: !due, practice: !due })))
   } else if (queue === null && due.data) setQueue(session(choice, due.data.cards))
   const open = cardId !== undefined ? [] : (due.data?.cards ?? []).filter((card) => !rated.has(card.id))
 
@@ -251,7 +251,7 @@ function Session({ cardId }: { cardId?: string }) {
             {phase === 'solved' ? (other ? t('train.alsoGood', { move: card.answer }) : t('train.correct')) : t(`${ASK[card.kind]}.${side}`)}
           </p>
           {tries > 0 && phase === 'ask' ? <p role="alert" className="text-destructive">{hint === 2 ? t(WRONG[card.kind], { move: card.answer }) : t('train.tryAgain')}</p> : null}
-          {item?.retry && cardId !== undefined ? <p className="text-muted-foreground">{t('train.practice')}</p> : null}
+          {item?.practice ? <p className="text-muted-foreground">{t('train.practice')}</p> : null}
           <div className="flex flex-wrap items-center gap-2 empty:hidden">
             {phase === 'ask' && tries >= TRIES_BEFORE_HINT && hint < 2 ? (
               <Button variant="outline" size="sm" aria-label={t(hint === 0 ? 'train.hintPiece' : 'train.hintSolution')} title={t(hint === 0 ? 'train.hintPiece' : 'train.hintSolution')} onClick={() => setHint(hint === 0 ? 1 : 2)}>

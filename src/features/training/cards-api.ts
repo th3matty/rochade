@@ -75,16 +75,30 @@ export async function insertCards(kind: CardKind, cards: NewCard[]): Promise<num
 }
 
 /**
- * One card by its id, for training it on its own, and whether it is due. Null when it is gone.
+ * A card by its id, for training it whether it is due or not, followed by the other cards of
+ * the same fetched game, so that the session goes on through the game. Each says whether it is
+ * due. Empty when the card is gone.
  */
-export async function fetchCard(id: string): Promise<{ card: Card; due: boolean } | null> {
-  const { data, error } = await requireSupabase().from('cards').select('*').eq('id', id).maybeSingle()
-  if (error) throw error
-  if (!data) return null
-  const row = data as Record<string, unknown>
+export async function fetchCardWithGame(id: string): Promise<{ card: Card; due: boolean }[]> {
+  const one = await requireSupabase().from('cards').select('*').eq('id', id).maybeSingle()
+  if (one.error) throw one.error
+  if (!one.data) return []
+  let rows = [one.data as Record<string, unknown>]
+  if (typeof rows[0].online_game_id === 'string') {
+    const all = await requireSupabase().from('cards').select('*').eq('online_game_id', rows[0].online_game_id).order('id')
+    if (all.error) throw all.error
+    // In the order the game line shows them, starting with the card asked for.
+    const others = all.data as Record<string, unknown>[]
+    const at = others.findIndex((row) => row.id === id)
+    if (at >= 0) rows = [...others.slice(at), ...others.slice(0, at)]
+  }
+  const now = Date.now()
   // Only what training needs: the rest of the row must not travel back with the schedule.
-  const card = Object.fromEntries(`${CARD_COLUMNS}, ${ORIGIN_COLUMNS}`.split(', ').filter((key) => key in row).map((key) => [key, row[key]])) as unknown as Card
-  return { card, due: new Date(card.due).getTime() <= Date.now() }
+  const keys = `${CARD_COLUMNS}, ${ORIGIN_COLUMNS}`.split(', ')
+  return rows.map((row) => {
+    const card = Object.fromEntries(keys.filter((key) => key in row).map((key) => [key, row[key]])) as unknown as Card
+    return { card, due: new Date(card.due).getTime() <= now }
+  })
 }
 
 /** Removes one card; its review history goes with it. */
