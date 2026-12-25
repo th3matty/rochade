@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Board } from '@/features/board/board'
@@ -44,7 +45,8 @@ export function LineCards({ game }: { game: OnlineGameLine }) {
         return (
           <li key={card.id} className="flex w-44 flex-col gap-1">
             {view ? (
-              <div className="pointer-events-none">
+              <Link to="/train" search={{ card: card.id }} aria-label={t('games.online.cards.train')} title={t('games.online.cards.train')} className="block rounded-sm hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/50">
+                <div className="pointer-events-none">
                 <Board
                   fen={card.fen}
                   orientation={game.myColor}
@@ -54,7 +56,8 @@ export function LineCards({ game }: { game: OnlineGameLine }) {
                   lastMove={card.lead_uci ? [card.lead_uci.slice(0, 2), card.lead_uci.slice(2, 4)] : undefined}
                   onMove={noMove}
                 />
-              </div>
+                </div>
+              </Link>
             ) : null}
             <p>
               {card.played ? `${t('games.online.cards.played', { move: card.played })} ` : ''}

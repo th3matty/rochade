@@ -4,7 +4,7 @@ const HOUR = 3_600_000
 const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1'
 const LINE = { source: 'lichess', url: 'https://lichess.org/abcd1234', played_at: '2026-12-12T12:00:00.000Z', time_class: 'rapid', time_control: '600+0', result: '1-0', eco: 'A00', opening: null, my_color: 'white', player: 'anna_example', reviewed_at: '2026-12-13T08:00:00.000Z', inaccuracies: 0, mistakes: 1, blunders: 0, cards: 1 }
 
-test('training takes all cards, the repertoire or the own games, and a card from a game says what was played and where', async ({ page, db }) => {
+test('training takes all cards, the repertoire or the own games, and a card from a game names its game', async ({ page, db }) => {
   const now = Date.now()
   const [game] = db.seed('online_games', [LINE])
   const [, , fromGame] = db.seed('cards', [
@@ -20,11 +20,12 @@ test('training takes all cards, the repertoire or the own games, and a card from
   await expect(choice('Repertoire (1)')).not.toBeChecked()
   await expect(panel).toContainText('3 cards left')
 
-  // Own games only: the card says which move was played.
+  // Own games only. The move that was played is not shown.
   await choice('Own games (1)').click()
   await expect(panel).toContainText('1 card left')
-  await expect(panel.getByRole('status')).toHaveText('You played a3 here. Find the better move.')
+  await expect(panel.getByRole('status')).toHaveText('White to move: find a better move than the one played in your game.')
   await move(page, 'e2', 'e4')
+  await page.getByRole('button', { name: 'Next' }).click()
 
   // After the answer a line names the game, with the link to it.
   const done = page.getByTestId('train-done')
@@ -51,7 +52,7 @@ test('training takes all cards, the repertoire or the own games, and a card from
   expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
 })
 
-test('without a connection a card from a game still says what was played and names its game', async ({ page, db }) => {
+test('without a connection a card from a game still names its game', async ({ page, db }) => {
   const [game] = db.seed('online_games', [LINE])
   db.seed('cards', [card('game', new Date(Date.now() - HOUR), { online_game_id: game.id, played: 'a3' })])
 
@@ -61,8 +62,9 @@ test('without a connection a card from a game still says what was played and nam
   await setOffline(page, db, true)
 
   await page.goto('/train')
-  await expect(page.getByTestId('train').getByRole('status')).toHaveText('You played a3 here. Find the better move.')
+  await expect(page.getByTestId('train').getByRole('status')).toHaveText('White to move: find a better move than the one played in your game.')
   await move(page, 'e2', 'e4')
+  await page.getByRole('button', { name: 'Next' }).click()
   await expect(page.getByTestId('train-origin').getByRole('link')).toHaveAttribute('href', 'https://lichess.org/abcd1234')
 })
 
@@ -75,13 +77,14 @@ test('a card from a game accepts a move as good as the first choice, and then sh
 
   await page.goto('/train')
   const panel = page.getByTestId('train')
-  await expect(panel.getByRole('status')).toHaveText('You played a3 here. Find the better move.')
+  await expect(panel.getByRole('status')).toHaveText('White to move: find a better move than the one played in your game.')
   await move(page, 'd2', 'd4')
   await expect(panel.getByRole('status')).toHaveText("Correct, that is as good. The engine's first choice is e4.")
+  await page.getByRole('button', { name: 'Next' }).click()
 
   await expect(panel.getByRole('status')).toHaveText('Black to move: find a better move than the one played in your game.')
   await move(page, 'd7', 'd5', 'black')
-  await expect(panel.getByRole('alert')).toHaveText('Not this one. The engine prefers e5: play it.')
+  await expect(panel.getByRole('alert')).toHaveText('Not this one. Try again.')
   await move(page, 'e7', 'e5', 'black')
   await expect(panel.getByRole('status')).toHaveText('Correct.')
 

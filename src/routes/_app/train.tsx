@@ -1,16 +1,23 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { LightbulbIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Board, type Arrow } from '@/features/board/board'
-import { playMove, viewPosition, type PositionView, type PromotionPiece } from '@/features/board/position'
+import { playMove, viewPosition, type PositionView, type PromotionPiece, type Shape } from '@/features/board/position'
 import { Button } from '@/components/ui/button'
-import { SESSION_SIZE, useDueCards, useOutboxCount, useReviewCard, type Card } from '@/features/training/cards-api'
+import { fetchCard, SESSION_SIZE, useDueCards, useOutboxCount, useReviewCard, type Card } from '@/features/training/cards-api'
 
-export const Route = createFileRoute('/_app/train')({ component: Train })
+export const Route = createFileRoute('/_app/train')({
+  // ?card=<id> trains one card on its own, as the game lines link to it.
+  validateSearch: (search: Record<string, unknown>): { card?: string } => (typeof search.card === 'string' && search.card ? { card: search.card } : {}),
+  component: Train,
+})
 
-/** How long the opponent's move and your correct answer stay on the board. */
+/** How long the opponent's move stays on the board before it is your turn. */
 const LEAD_DELAY = 500
-const ANSWER_DELAY = 700
+/** After so many wrong tries the light bulb offers help: first the piece, then the move. */
+const TRIES_BEFORE_HINT = 2
 
 /** How each kind of card asks for its move, and what it says after a wrong one. */
 const ASK = { repertoire: 'train.yourMove', exercise: 'train.bestMove', game: 'train.gameMove' } as const
@@ -57,8 +64,15 @@ function NoCards() {
 }
 
 function Train() {
+  const { card } = Route.useSearch()
+  return <Session key={card ?? ''} cardId={card} />
+}
+
+function Session({ cardId }: { cardId?: string }) {
   const { t, i18n } = useTranslation()
   const due = useDueCards()
+  /** The one card asked for by its id; a session of its own. */
+  const single = useQuery({ queryKey: ['cards', 'one', cardId], queryFn: () => fetchCard(cardId!), enabled: cardId !== undefined, staleTime: Infinity, gcTime: 0 })
   const reviewCard = useReviewCard()
   /** The session's cards; the first one is on the board. Null until the due cards have arrived. */
   const [queue, setQueue] = useState<Item[] | null>(null)
@@ -74,16 +88,24 @@ function Train() {
   const [last, setLast] = useState<Card | null>(null)
   /** The answer just given was not the engine's first choice but as good. */
   const [other, setOther] = useState(false)
+  /** Wrong tries on the card on the board, and how much help was asked for: 1 marks the piece, 2 shows the move. */
+  const [tries, setTries] = useState(0)
+  const [hint, setHint] = useState<0 | 1 | 2>(0)
 
   const session = (kind: Choice, cards: Card[]) => cards.filter((card) => takes(kind, card) && !rated.has(card.id)).slice(0, SESSION_SIZE).map((card) => ({ card, retry: false }))
-  if (queue === null && due.data) setQueue(session(choice, due.data.cards))
-  const open = (due.data?.cards ?? []).filter((card) => !rated.has(card.id))
+  if (queue === null && cardId !== undefined) {
+    // A card that is not due is only practised: its schedule stays as it is.
+    if (single.data !== undefined) setQueue(single.data ? [{ card: single.data.card, retry: !single.data.due }] : [])
+  } else if (queue === null && due.data) setQueue(session(choice, due.data.cards))
+  const open = cardId !== undefined ? [] : (due.data?.cards ?? []).filter((card) => !rated.has(card.id))
 
   function choose(next: Choice) {
     localStorage.setItem(CHOICE_KEY, next)
     setChoice(next)
     setQueue(session(next, due.data?.cards ?? []))
     setMissed(false)
+    setTries(0)
+    setHint(0)
     setPhase('lead')
   }
   const chooser =
@@ -121,29 +143,29 @@ function Train() {
     if (phase === 'ask' && card.lead_uci) return [card.lead_uci.slice(0, 2), card.lead_uci.slice(2, 4)]
     return undefined
   }, [card, phase, answer])
-  const arrows = useMemo<Arrow[]>(() => (missed && phase === 'ask' && answer ? [answer] : []), [missed, phase, answer])
+  const arrows = useMemo<Arrow[]>(() => (hint === 2 && phase === 'ask' && answer ? [answer] : []), [hint, phase, answer])
+  const shapes = useMemo<Shape[]>(() => (hint === 1 && phase === 'ask' && answer ? [{ orig: answer.from, brush: 'green' }] : []), [hint, phase, answer])
 
-  // The opponent's move is played out first; after your answer the next card follows.
+  // The opponent's move is played out first.
   useEffect(() => {
-    if (!card) return
-    if (phase === 'lead') {
-      const timer = setTimeout(() => setPhase('ask'), card.lead_fen ? LEAD_DELAY : 0)
-      return () => clearTimeout(timer)
-    }
-    if (phase === 'solved') {
-      const timer = setTimeout(() => {
-        setQueue((items) => {
-          if (!items) return items
-          const [first, ...rest] = items
-          // A missed card comes back at the end of the session until it has been answered once.
-          return missed ? [...rest, { card: first.card, retry: true }] : rest
-        })
-        setMissed(false)
-        setPhase('lead')
-      }, ANSWER_DELAY)
-      return () => clearTimeout(timer)
-    }
-  }, [card, phase, missed])
+    if (!card || phase !== 'lead') return
+    const timer = setTimeout(() => setPhase('ask'), card.lead_fen ? LEAD_DELAY : 0)
+    return () => clearTimeout(timer)
+  }, [card, phase])
+
+  /** The next card comes when it is asked for, after the answer or after the solution was shown. */
+  function next() {
+    setQueue((items) => {
+      if (!items) return items
+      const [first, ...rest] = items
+      // A missed card comes back at the end of the session until it has been answered once.
+      return missed ? [...rest, { card: first.card, retry: true }] : rest
+    })
+    setMissed(false)
+    setTries(0)
+    setHint(0)
+    setPhase('lead')
+  }
 
   function onMove(from: string, to: string, promotion?: PromotionPiece) {
     if (!item || !card || phase !== 'ask') return
@@ -162,12 +184,13 @@ function Train() {
       setPhase('solved')
     } else {
       setMissed(true)
+      setTries((count) => count + 1)
       setResetKey((key) => key + 1)
     }
   }
 
-  if (due.isPending) return <p className="text-sm text-muted-foreground">{t('train.loading')}</p>
-  if (due.isError) return <p role="alert" className="text-sm text-destructive">{t(navigator.onLine ? 'train.loadError' : 'train.noCopy')}</p>
+  if (due.isPending || (cardId !== undefined && single.isPending)) return <p className="text-sm text-muted-foreground">{t('train.loading')}</p>
+  if (due.isError || single.isError) return <p role="alert" className="text-sm text-destructive">{t(navigator.onLine ? 'train.loadError' : 'train.noCopy')}</p>
 
   if (!card || !view) {
     const reviewed = stats.known + stats.missed
@@ -180,7 +203,7 @@ function Train() {
             <p className="text-sm">{t('train.done', { count: reviewed })}</p>
             <p className="text-sm text-muted-foreground">{t('train.result', stats)}</p>
           </>
-        ) : chooser ? (
+        ) : cardId !== undefined ? null : chooser ? (
           <p className="text-sm" data-testid="train-none">{t('train.choice.none')}</p>
         ) : due.data.hasCards === false ? (
           <NoCards />
@@ -196,7 +219,7 @@ function Train() {
         )}
         {origin}
         {waiting > 0 ? <p className="text-sm text-muted-foreground" data-testid="train-waiting">{t('train.waiting', { count: waiting })}</p> : null}
-        {due.data.hasCards === false ? null : <Link to="/repertoire" className="text-sm font-medium hover:underline">{t('train.toRepertoire')} ›</Link>}
+        {cardId !== undefined ? <Link to="/games" className="text-sm font-medium hover:underline">{t('settings.sites.toGames')} ›</Link> : due.data.hasCards === false ? null : <Link to="/repertoire" className="text-sm font-medium hover:underline">{t('train.toRepertoire')} ›</Link>}
       </div>
     )
   }
@@ -214,6 +237,7 @@ function Train() {
           dests={phase === 'ask' ? view.dests : new Map()}
           lastMove={lastMove}
           arrows={arrows}
+          shapes={shapes}
           resetKey={resetKey}
           onMove={onMove}
         />
@@ -224,9 +248,20 @@ function Train() {
         <section className="flex flex-col gap-2 rounded-lg border p-4 text-sm" data-testid="train">
           <p className="text-muted-foreground">{t('train.left', { count: queue?.length ?? 0 })}</p>
           <p className="font-medium" role="status">
-            {phase === 'solved' ? (other ? t('train.alsoGood', { move: card.answer }) : t('train.correct')) : card.kind === 'game' && card.played ? t('train.playedHere', { move: card.played }) : t(`${ASK[card.kind]}.${side}`)}
+            {phase === 'solved' ? (other ? t('train.alsoGood', { move: card.answer }) : t('train.correct')) : t(`${ASK[card.kind]}.${side}`)}
           </p>
-          {missed && phase === 'ask' ? <p role="alert" className="text-destructive">{t(WRONG[card.kind], { move: card.answer })}</p> : null}
+          {tries > 0 && phase === 'ask' ? <p role="alert" className="text-destructive">{hint === 2 ? t(WRONG[card.kind], { move: card.answer }) : t('train.tryAgain')}</p> : null}
+          {item?.retry && cardId !== undefined ? <p className="text-muted-foreground">{t('train.practice')}</p> : null}
+          <div className="flex flex-wrap items-center gap-2 empty:hidden">
+            {phase === 'ask' && tries >= TRIES_BEFORE_HINT && hint < 2 ? (
+              <Button variant="outline" size="sm" aria-label={t(hint === 0 ? 'train.hintPiece' : 'train.hintSolution')} title={t(hint === 0 ? 'train.hintPiece' : 'train.hintSolution')} onClick={() => setHint(hint === 0 ? 1 : 2)}>
+                <LightbulbIcon className="size-4" aria-hidden />
+              </Button>
+            ) : null}
+            {phase === 'solved' || hint === 2 ? (
+              <Button size="sm" autoFocus onClick={next}>{t('train.next')}</Button>
+            ) : null}
+          </div>
           {offline ? <p className="text-muted-foreground" data-testid="train-offline">{t('train.offline')}</p> : null}
           {reviewCard.isError ? <p role="alert" className="text-destructive">{t('train.saveError')}</p> : null}
         </section>

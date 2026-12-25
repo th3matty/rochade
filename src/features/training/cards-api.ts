@@ -74,6 +74,19 @@ export async function insertCards(kind: CardKind, cards: NewCard[]): Promise<num
   return data!.length
 }
 
+/**
+ * One card by its id, for training it on its own, and whether it is due. Null when it is gone.
+ */
+export async function fetchCard(id: string): Promise<{ card: Card; due: boolean } | null> {
+  const { data, error } = await requireSupabase().from('cards').select('*').eq('id', id).maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  const row = data as Record<string, unknown>
+  // Only what training needs: the rest of the row must not travel back with the schedule.
+  const card = Object.fromEntries(`${CARD_COLUMNS}, ${ORIGIN_COLUMNS}`.split(', ').filter((key) => key in row).map((key) => [key, row[key]])) as unknown as Card
+  return { card, due: new Date(card.due).getTime() <= Date.now() }
+}
+
 /** Removes one card; its review history goes with it. */
 export async function deleteCard(id: string): Promise<void> {
   const { error } = await requireSupabase().from('cards').delete().eq('id', id)

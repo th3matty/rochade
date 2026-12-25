@@ -1,4 +1,4 @@
-import { card, expect, test } from './test.ts'
+import { card, expect, move, test } from './test.ts'
 
 const BEFORE_BLUNDER = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3'
 
@@ -51,4 +51,42 @@ test('a game line unfolds its cards as small boards, and a card can be removed',
   // Folding the line again takes the boards away.
   await line.getByRole('button', { name: '1 card' }).click()
   await expect(line.getByTestId('line-cards')).toBeHidden()
+})
+
+test('a card on a game line opens in training on its own; one that is not due is only practised', async ({ page, db }) => {
+  const [game] = db.seed('online_games', [
+    { source: 'lichess', url: 'https://lichess.org/abcd1234', played_at: '2026-12-12T12:00:00.000Z', time_class: 'rapid', time_control: '600+0', result: '1-0', eco: 'C20', opening: null, my_color: 'white', player: 'anna_example', reviewed_at: '2026-12-13T08:00:00.000Z', inaccuracies: 0, mistakes: 2, blunders: 0, cards: 2 },
+  ])
+  const [due, ahead] = db.seed('cards', [
+    card('game', new Date('2026-12-01T08:00:00.000Z'), { online_game_id: game.id }),
+    card('game', new Date('2031-03-05T08:00:00.000Z'), { online_game_id: game.id, answer: 'd4', state: 2, reps: 2 }),
+    // Due as well, but not asked for.
+    card('repertoire', new Date('2026-12-01T08:00:00.000Z')),
+  ])
+  const scheduled = ahead.due
+
+  await page.goto('/games')
+  const line = page.getByTestId('online-games').getByRole('listitem').first()
+  await line.getByRole('button', { name: '2 cards' }).click()
+  await line.getByTestId('line-cards').getByRole('listitem').filter({ hasText: 'Better: d4' }).getByRole('link', { name: 'Train this card' }).click()
+
+  // Only this card, and without touching its schedule.
+  await expect(page).toHaveURL(new RegExp(`/train\\?card=${ahead.id}`))
+  const panel = page.getByTestId('train')
+  await expect(panel).toContainText('1 card left')
+  await expect(panel).toContainText('Practice only: this card is not due, so its schedule stays as it is.')
+  await expect(page.getByRole('radiogroup', { name: 'Which cards' })).toHaveCount(0)
+  await move(page, 'd2', 'd4')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByTestId('train-done').getByRole('link', { name: 'To the games' }).click()
+  expect(db.rows('review_logs')).toEqual([])
+  expect(ahead.due).toBe(scheduled)
+
+  // A card that is due counts as a review.
+  await line.getByRole('button', { name: '2 cards' }).click()
+  await line.getByTestId('line-cards').getByRole('listitem').filter({ hasText: 'Better: e4' }).getByRole('link', { name: 'Train this card' }).click()
+  await move(page, 'e2', 'e4')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.getByTestId('train-done')).toContainText('Done: 1 card reviewed.')
+  await expect.poll(() => db.rows('review_logs').map((log) => log.card_id)).toEqual([due.id])
 })

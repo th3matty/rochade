@@ -23,18 +23,31 @@ test('a known and a missed card are rescheduled and their reviews reach the serv
   // The first card is known.
   await move(page, 'e2', 'e4')
   await expect(panel.getByRole('status')).toHaveText('Correct.')
+  // The next card comes when it is asked for.
+  await expect(panel).toContainText('2 cards left')
+  await page.getByRole('button', { name: 'Next' }).click()
 
-  // The second is missed: the answer is shown and has to be played.
+  // The second is missed. The answer is not given away: two tries first, then the light bulb
+  // marks the piece, and only a second click shows the move.
   await expect(panel.getByRole('status')).toHaveText('Black to move: play the first move of the solution.')
   await move(page, 'd7', 'd5', 'black')
+  await expect(panel.getByRole('alert')).toHaveText('Not this one. Try again.')
+  await expect(panel.getByRole('button')).toHaveCount(0)
+  await move(page, 'd7', 'd6', 'black')
+  await panel.getByRole('button', { name: 'Hint: show which piece moves' }).click()
+  await expect(panel.getByRole('alert')).toHaveText('Not this one. Try again.')
+  await expect(page.locator('cg-container svg.cg-shapes circle, cg-container svg.cg-shapes ellipse')).toHaveCount(1)
+  await panel.getByRole('button', { name: 'Show the solution' }).click()
   await expect(panel.getByRole('alert')).toHaveText('Not this one. The solution starts with e5: play it.')
   await move(page, 'e7', 'e5', 'black')
   await expect(panel.getByRole('status')).toHaveText('Correct.')
+  await page.getByRole('button', { name: 'Next' }).click()
 
   // A missed card comes back once more before the session ends; that answer does not count again.
   await expect(panel).toContainText('1 card left')
   await expect(panel.getByRole('status')).toHaveText('Black to move: play the first move of the solution.')
   await move(page, 'e7', 'e5', 'black')
+  await page.getByRole('button', { name: 'Next' }).click()
 
   const done = page.getByTestId('train-done')
   await expect(done).toContainText('Done: 2 cards reviewed.')
@@ -67,6 +80,7 @@ test('without a connection a review waits on the device and is sent when the con
   await page.getByTestId('due').getByRole('link', { name: 'Train' }).click()
   await expect(page.getByTestId('train-offline')).toBeVisible()
   await move(page, 'e2', 'e4')
+  await page.getByRole('button', { name: 'Next' }).click()
 
   await expect(page.getByTestId('train-done')).toContainText('Done: 1 card reviewed.')
   await expect(page.getByTestId('train-waiting')).toHaveText('1 review waits on this device to be sent.')
