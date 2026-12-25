@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
+import { insertCards, type NewCard } from '@/features/training/cards-api'
 import { requireSupabase } from '@/lib/supabase'
 import type { OnlineGame } from './chesscom'
 import type { OwnMarks } from './game-cards'
+import { MOST_GAME_CARDS, roomForCards, type HeldCard } from './limits'
 
 /** The lines of the games fetched from Chess.com and Lichess: listing them, adding new ones, recording a review. */
 
@@ -120,6 +122,80 @@ export async function removeOnlineGames(ids: string[]): Promise<number> {
     if (error) throw error
   }
   return cards
+}
+
+/**
+ * Removes game lines and nothing else: their cards stay and only lose the link to the game
+ * (the database clears it). For the lines the limit pushes out.
+ */
+export async function dropOnlineGames(ids: string[]): Promise<void> {
+  for (const batch of batches(ids)) {
+    const { error } = await requireSupabase().from('online_games').delete().in('id', batch)
+    if (error) throw error
+  }
+}
+
+/** The cards that came from online games: made from a game, but not from one in the library. */
+const onlineCards = (columns: string, options?: { count: 'exact'; head: true }) => requireSupabase().from('cards').select(columns, options).eq('kind', 'game').is('game_id', null)
+
+/** How many cards from online games the account holds. */
+export async function countOnlineCards(): Promise<number> {
+  const { count, error } = await onlineCards('id', { count: 'exact', head: true })
+  if (error) throw error
+  return count ?? 0
+}
+
+export const ONLINE_CARD_COUNT_KEY = ['cards', 'count', 'online']
+
+export function useOnlineCardCount() {
+  return useQuery({ queryKey: ONLINE_CARD_COUNT_KEY, queryFn: countOnlineCards })
+}
+
+type HeldRow = HeldCard & { ref_id: string; online_game_id: string | null }
+
+async function heldOnlineCards(): Promise<HeldRow[]> {
+  const held: HeldRow[] = []
+  for (let from = 0; ; from += MOST) {
+    const { data, error } = await onlineCards('id, ref_id, reps, scheduled_days, due, online_game_id').order('id').range(from, from + MOST - 1)
+    if (error) throw error
+    held.push(...(data as unknown as HeldRow[]))
+    if (data.length < MOST) return held
+  }
+}
+
+/** One after the other: two games recorded at the same time would each count the room for itself. */
+let turn: Promise<unknown> = Promise.resolve()
+
+/**
+ * Adds the cards a fetched game gave, within the limit on cards from online games. When they
+ * do not fit, the cards known best are removed first (see `roomForCards`); new cards that still
+ * find no room are left out. Returns how many cards were new, and the other game lines that
+ * lost cards with the number each has left.
+ */
+export function addGameCards(cards: NewCard[]): Promise<{ added: number; lines: { id: string; cards: number }[] }> {
+  const work = async () => {
+    if (cards.length === 0) return { added: 0, lines: [] }
+    // Most of the time there is room and one small question settles it.
+    if ((await countOnlineCards()) + cards.length <= MOST_GAME_CARDS) return { added: await insertCards('game', cards), lines: [] }
+    const held = await heldOnlineCards()
+    const known = new Set(held.map((card) => card.ref_id))
+    // A position that already has a card needs no room.
+    const fresh = cards.filter((card) => !known.has(card.ref_id))
+    const { remove, take } = roomForCards(held, fresh.length)
+    for (const batch of batches(remove)) {
+      const { error } = await requireSupabase().from('cards').delete().in('id', batch)
+      if (error) throw error
+    }
+    // The lines of the removed cards count one card less each.
+    const gone = new Set(remove)
+    const touched = new Set(held.flatMap((card) => (gone.has(card.id) && card.online_game_id ? [card.online_game_id] : [])))
+    const lines = [...touched].map((id) => ({ id, cards: held.filter((card) => card.online_game_id === id && !gone.has(card.id)).length }))
+    for (const line of lines) await saveCardCount(line.id, line.cards)
+    return { added: await insertCards('game', fresh.slice(0, take)), lines }
+  }
+  const mine = turn.then(work, work)
+  turn = mine.catch(() => undefined)
+  return mine
 }
 
 /** A card as its game line shows it. `played` is null for a card made before the move was kept. */

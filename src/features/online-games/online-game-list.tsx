@@ -8,6 +8,7 @@ import { readAccountText, useAccountVersion } from '@/features/account/account-s
 import { MARK_GLYPH } from '@/features/analysis/review'
 import { SITE_NAME, type Site } from './chesscom'
 import { knownSpan, type FetchRequest, type FetchResult } from './fetch-games'
+import { MOST_GAME_LINES } from './limits'
 import type { OnlineGameLine } from './online-games-api'
 import { useOnlineGames } from './online-games-api'
 import { pauseReviewQueue, startReviewQueue, useReviewQueue, waiting } from './review-queue'
@@ -55,6 +56,7 @@ function useFetching(games: OnlineGameLine[]) {
     })
 
   const added = results.filter((result) => result.outcome)
+  const left = added.reduce((sum, result) => sum + result.outcome!.left, 0)
   const bar =
     named.length === 0 ? null : (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -62,6 +64,7 @@ function useFetching(games: OnlineGameLine[]) {
         {added.length > 0 ? (
           <p role="status" data-testid="fetch-result">
             {t('games.online.fetch.added', { list: added.map((result) => t('games.online.fetch.from', { count: result.outcome!.added, site: SITE_NAME[result.site] })).join(', ') })}
+            {left > 0 ? ` ${t('settings.sites.left', { left, most: MOST_GAME_LINES })}` : null}
           </p>
         ) : null}
         {results.map((result) =>

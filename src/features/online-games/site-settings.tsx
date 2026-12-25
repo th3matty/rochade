@@ -8,6 +8,7 @@ import { readAccountText, saveAccountText } from '@/features/account/account-syn
 import { useAuth } from '@/features/auth/auth-context'
 import { listArchives, SITE_NAME, TooManyRequests, UnknownPlayer, type Site } from './chesscom'
 import type { FetchFailure, FetchOutcome } from './fetch-games'
+import { MOST_GAME_LINES } from './limits'
 import { useOnlineGames } from './online-games-api'
 import { resetOnline } from './reset-online'
 
@@ -82,6 +83,7 @@ export function SiteSettings({ site }: { site: Site }) {
         {state.kind === 'done' ? (
           <p role="status">
             {state.found === 0 ? t('settings.sites.none') : t('settings.sites.done', { found: state.found, added: state.added })}{' '}
+            {state.left > 0 ? `${t('settings.sites.left', { left: state.left, most: MOST_GAME_LINES })} ` : null}
             {state.found > 0 ? <Link to="/games" className="font-medium hover:underline">{t('settings.sites.toGames')} ›</Link> : null}
           </p>
         ) : null}

@@ -553,6 +553,11 @@ export const de: Translation = {
       none: 'Keine Partien mit den gewählten Bedenkzeiten gefunden.',
       done: 'Abgerufene Partien: {{found}}. Neu: {{added}}.',
       toGames: 'Zu den Partien',
+      left: 'Nicht aufgenommen, weil nur die {{most}} neuesten Partien bleiben: {{left}}.',
+      limits: {
+        cards: 'Karten aus Online-Partien: {{used}} von {{most}}.',
+        rule: 'Ist das Limit erreicht, machen die Karten Platz, die du am besten kannst; noch nie trainierte Karten bleiben. Von den Partien behalten die {{lines}} neuesten ihre Zeile; die Karten älterer Partien bleiben.',
+      },
       reset: {
         title: 'Training aus Online-Partien zurücksetzen',
         both: 'Chess.com und Lichess',

@@ -1,7 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { fetchLatestGames, listArchives, TooManyRequests, UnknownPlayer, type FetchChoice, type Range, type Site } from './chesscom'
 import { fetchLichessGames, type FetchedGame } from './lichess'
-import { addOnlineGames, ONLINE_GAMES_KEY, type OnlineGameLine } from './online-games-api'
+import { linesWithinLimit } from './limits'
+import { addOnlineGames, dropOnlineGames, listOnlineGames, ONLINE_GAMES_KEY, type OnlineGameLine } from './online-games-api'
 import { recordAnalysed } from './review-queue'
 
 /** One fetch from one site: reading the games, storing the lines that are new, and recording the reviews Lichess brings along. */
@@ -14,7 +15,8 @@ export type FetchRequest = {
   /** Chess.com: the player's list of months when it is already known. */
   months?: string[]
 }
-export type FetchOutcome = { found: number; added: number }
+/** `left`: new games that got no line because the account already holds its limit of newer ones. */
+export type FetchOutcome = { found: number; added: number; left: number }
 /** `unknown`: the site does not know the name. `busy`: it answered "too many requests". `fetch`: it could not be read. `store`: the games were read but could not be kept. */
 export type FetchFailure = 'unknown' | 'busy' | 'fetch' | 'store'
 export type FetchResult = { site: Site; outcome?: FetchOutcome; failure?: FetchFailure }
@@ -55,16 +57,26 @@ export async function fetchGames(
     return { site, failure: error instanceof UnknownPlayer ? 'unknown' : error instanceof TooManyRequests ? 'busy' : 'fetch' }
   }
   let added: { id: string; url: string }[] = []
+  let dropped = false
   try {
-    added = await addOnlineGames(games.map((item) => item.game))
+    // Only the newest games of the account keep a line: older new ones are left out, older known ones go.
+    const known = await queryClient.ensureQueryData({ queryKey: ONLINE_GAMES_KEY, queryFn: listOnlineGames })
+    const have = new Set(known.map((line) => line.url))
+    const fresh = games.map((item) => item.game).filter((game) => !have.has(game.url))
+    const { add, drop } = linesWithinLimit(known, fresh)
+    added = await addOnlineGames(add)
+    if (drop.length > 0) {
+      await dropOnlineGames(drop)
+      dropped = true
+    }
     // A new game that Lichess has analysed is recorded as reviewed before the list shows it.
     const found = new Map(games.map((item) => [item.game.url, item.found]))
     await recordAnalysed(queryClient, added.flatMap(({ id, url }) => (found.get(url) ? [{ id, found: found.get(url)! }] : [])))
-    return { site, outcome: { found: games.length, added: added.length } }
+    return { site, outcome: { found: games.length, added: added.length, left: fresh.length - add.length } }
   } catch (error) {
     console.warn('Storing the fetched games failed.', error)
     return { site, failure: 'store' }
   } finally {
-    if (added.length > 0) await queryClient.invalidateQueries({ queryKey: ONLINE_GAMES_KEY })
+    if (added.length > 0 || dropped) await queryClient.invalidateQueries({ queryKey: ONLINE_GAMES_KEY })
   }
 }

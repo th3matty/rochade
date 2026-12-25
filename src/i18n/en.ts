@@ -551,6 +551,11 @@ export const en = {
       none: 'No games found for the chosen time controls.',
       done: 'Games fetched: {{found}}. New: {{added}}.',
       toGames: 'To the games',
+      left: 'Left out, because only the {{most}} newest games are kept: {{left}}.',
+      limits: {
+        cards: 'Cards from online games: {{used}} of {{most}}.',
+        rule: 'At the limit, the cards you know best make room for new ones; cards you have not trained yet stay. Of the games the {{lines}} newest keep their line; the cards of older games stay.',
+      },
       reset: {
         title: 'Reset training from online games',
         both: 'Chess.com and Lichess',

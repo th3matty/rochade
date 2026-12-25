@@ -6,11 +6,10 @@ import { viewPosition } from '@/features/board/position'
 import { Engine } from '@/features/engine/engine'
 import { scoreForWhite } from '@/features/engine/uci'
 import { detectBuild } from '@/features/engine/use-analysis'
-import { insertCards } from '@/features/training/cards-api'
 import type { MonthCache } from './chesscom'
 import { ALSO_LINES, alsoGood, chooseCards, positionRef, readGameLine, type Found, type GameLine } from './game-cards'
 import { readOnlinePgn } from './open-game'
-import { ONLINE_GAMES_KEY, saveReview, type OnlineGameLine, type ReviewOutcome } from './online-games-api'
+import { addGameCards, ONLINE_GAMES_KEY, saveReview, type OnlineGameLine, type ReviewOutcome } from './online-games-api'
 
 /**
  * Reviews the fetched games that wait for it, newest first, with the browser's own engine, and
@@ -60,6 +59,9 @@ export function waiting(games: OnlineGameLine[] | undefined): OnlineGameLine[] {
 
 class Stopped extends Error {}
 
+/** What Postgres answers when a card names a game line that is not there. */
+const LINE_GONE = '23503'
+
 async function evaluate(running: Engine, line: GameLine): Promise<PlyEval[]> {
   const evals: PlyEval[] = []
   for (const fen of line.fens) {
@@ -84,14 +86,27 @@ async function evaluate(running: Engine, line: GameLine): Promise<PlyEval[]> {
  */
 async function recordReview(queryClient: QueryClient, id: string, found: Found | null): Promise<void> {
   let outcome: ReviewOutcome = null
+  /** Other lines whose cards made room for the new ones. */
+  let fewer: { id: string; cards: number }[] = []
   if (found) {
     const rows = await Promise.all(found.cards.map(async ({ position, also, ...card }) => ({ ...card, ...(also.length > 0 ? { also } : {}), ref_id: await positionRef(position), online_game_id: id })))
-    outcome = { ...found.marks, cards: await insertCards('game', rows) }
+    try {
+      const stored = await addGameCards(rows)
+      outcome = { ...found.marks, cards: stored.added }
+      fewer = stored.lines
+    } catch (error) {
+      // The line went while its game was in work (the limit on game lines pushed it out): nothing is left to record.
+      if ((error as { code?: string }).code !== LINE_GONE) throw error
+      recorded.add(id)
+      queryClient.setQueryData<OnlineGameLine[]>(ONLINE_GAMES_KEY, (games) => games?.filter((item) => item.id !== id))
+      return
+    }
   }
   const saved = await saveReview(id, outcome)
   recorded.add(id)
-  queryClient.setQueryData<OnlineGameLine[]>(ONLINE_GAMES_KEY, (games) => games?.map((item) => (item.id === id ? { ...item, ...saved } : item)))
-  if (outcome && outcome.cards > 0) void queryClient.invalidateQueries({ queryKey: ['cards'] })
+  const counts = new Map(fewer.map((line) => [line.id, line.cards]))
+  queryClient.setQueryData<OnlineGameLine[]>(ONLINE_GAMES_KEY, (games) => games?.map((item) => (item.id === id ? { ...item, ...saved } : counts.has(item.id) ? { ...item, cards: counts.get(item.id) } : item)))
+  if (outcome && (outcome.cards > 0 || fewer.length > 0)) void queryClient.invalidateQueries({ queryKey: ['cards'] })
 }
 
 /** How many games are recorded at a time when a fetch brings their reviews along. */

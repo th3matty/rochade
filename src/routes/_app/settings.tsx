@@ -17,6 +17,7 @@ import { Switch } from '@/components/ui/switch'
 import { savePlayerNames, useAccountVersion } from '@/features/account/account-sync'
 import { useAuth } from '@/features/auth/auth-context'
 import { readPlayerNames } from '@/features/games/my-color'
+import { OnlineLimits } from '@/features/online-games/online-limits'
 import { ResetOnline } from '@/features/online-games/reset-online'
 import { SiteSettings } from '@/features/online-games/site-settings'
 import { setTheme, THEMES, useTheme } from '@/lib/theme'
@@ -149,6 +150,7 @@ function Settings() {
         </div>
         <SiteSettings key={`chesscom-${synced}`} site="chesscom" />
         <SiteSettings key={`lichess-${synced}`} site="lichess" />
+        <OnlineLimits />
         <ResetOnline />
       </section>
       <section className="flex flex-col gap-3 rounded-lg border p-4">
