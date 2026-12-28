@@ -37,6 +37,12 @@ let engine: Engine | null = null
 /** Games recorded since the app was opened. A list loaded a moment too early may still show one as waiting. */
 const recorded = new Set<string>()
 
+/**
+ * Games whose review failed since the app was opened. They wait behind the others, so that one
+ * game that cannot be reviewed or recorded does not hold up the rest.
+ */
+const failed = new Set<string>()
+
 function set(next: Partial<QueueState>): void {
   state = { ...state, ...next }
   for (const listener of listeners) listener()
@@ -137,12 +143,17 @@ export async function recordAnalysed(queryClient: QueryClient, games: { id: stri
 async function run(queryClient: QueryClient, running: Engine): Promise<void> {
   const months: MonthCache = new Map()
   let step: QueueState['failure'] = 'engine'
+  /** The game in work, to send it to the back when its review fails. */
+  let inWork: string | undefined
   try {
     await running.whenReady()
     for (;;) {
       if (engine !== running) return
-      const game = waiting(queryClient.getQueryData<OnlineGameLine[]>(ONLINE_GAMES_KEY)).at(0)
+      const open = waiting(queryClient.getQueryData<OnlineGameLine[]>(ONLINE_GAMES_KEY))
+      // Newest first; the games that failed before come after all others, and then get another try.
+      const game = open.find((item) => !failed.has(item.id)) ?? [...failed].map((id) => open.find((item) => item.id === id)).find((item) => item !== undefined)
       if (!game) break
+      inWork = game.id
       set({ current: game.id })
       const started = performance.now()
 
@@ -163,12 +174,19 @@ async function run(queryClient: QueryClient, running: Engine): Promise<void> {
       }
       step = 'store'
       await recordReview(queryClient, game.id, found)
+      failed.delete(game.id)
+      inWork = undefined
       if (line) set({ reviewed: state.reviewed + 1, seconds: state.seconds + (performance.now() - started) / 1000 })
     }
     if (engine === running) set({ status: 'idle', current: undefined })
   } catch (error) {
     if (error instanceof Stopped || engine !== running) return
     console.warn(`The review of the fetched games stopped (${step}).`, error)
+    // No game is in work when the engine itself did not load. The game goes behind the other failed ones.
+    if (inWork) {
+      failed.delete(inWork)
+      failed.add(inWork)
+    }
     set({ status: 'failed', failure: step, current: undefined })
   } finally {
     running.dispose()

@@ -66,7 +66,10 @@ export async function insertCards(kind: CardKind, cards: NewCard[]): Promise<num
   if (cards.length === 0) return 0
   const now = new Date()
   const rows = cards.map((card) => ({ kind, ...card, ...newCardState(now) }))
-  const upsert = (list: object[]) => requireSupabase().from('cards').upsert(list, { onConflict: 'user_id,kind,ref_id', ignoreDuplicates: true }).select('id')
+  // Cards of one request differ in what they carry (one has other good moves, the next has none).
+  // A field a card leaves out takes the column's default; null would be refused where the column
+  // does not allow it, and the whole request with it.
+  const upsert = (list: object[]) => requireSupabase().from('cards').upsert(list, { onConflict: 'user_id,kind,ref_id', ignoreDuplicates: true, defaultToNull: false }).select('id')
   let { data, error } = await upsert(rows)
   // A database that cannot keep the move that was played or the other good moves yet takes the cards without them.
   if (error && NO_COLUMN.has(error.code) && rows.some((row) => row.played !== undefined || row.also !== undefined)) ({ data, error } = await upsert(rows.map(({ played: _played, also: _also, ...row }) => row)))

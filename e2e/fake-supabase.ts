@@ -204,6 +204,11 @@ export class FakeSupabase {
       const keys = (url.searchParams.get('on_conflict') ?? 'id').split(',')
       const merge = prefer.includes('resolution=merge-duplicates')
       const ignore = prefer.includes('resolution=ignore-duplicates')
+      // As PostgREST does: a request for several rows names the columns of all of them, and a
+      // row without one of them gets null there unless the request asks for the column's default.
+      const named = (url.searchParams.get('columns') ?? '').split(',').map((name) => name.replaceAll('"', '')).filter(Boolean)
+      const refused = prefer.includes('missing=default') ? undefined : (NOT_NULL[table] ?? []).find((column) => named.includes(column) && incoming.some((row) => row[column] === undefined || row[column] === null))
+      if (refused) return json(route, 400, { code: '23502', message: `null value in column "${refused}" of relation "${table}" violates not-null constraint`, details: null, hint: null })
       const result: Row[] = []
       for (const row of incoming) {
         const next = this.complete(table, row)
@@ -241,6 +246,9 @@ function json(route: Route, status: number, body: unknown, headers: Record<strin
 }
 
 const same = (a: unknown, b: unknown) => String(a) === String(b)
+
+/** Columns that refuse null although they have a default; the one check of the database the stand-in keeps. */
+const NOT_NULL: Record<string, string[]> = { cards: ['also'] }
 
 /** Numbers compare as numbers; everything else as text, which orders ISO dates correctly. */
 function compare(a: unknown, b: unknown): number {

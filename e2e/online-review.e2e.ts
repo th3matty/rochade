@@ -34,8 +34,9 @@ const ENGINE = `
 // The page is cross-origin isolated, as in production; a worker's script must say that it may run there.
 const ISOLATION = { 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-opener-policy': 'same-origin' }
 
-async function fakeEngine(context: BrowserContext): Promise<void> {
-  await context.route('**/engine/**', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', headers: ISOLATION, body: ENGINE }))
+/** `known` adds positions the engine has something to say about, as lines of the table above. */
+async function fakeEngine(context: BrowserContext, known = ''): Promise<void> {
+  await context.route('**/engine/**', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', headers: ISOLATION, body: ENGINE.replace('const KNOWN = {', `const KNOWN = {${known}`) }))
 }
 
 async function chesscom(context: BrowserContext, games: unknown[]): Promise<void> {
@@ -127,4 +128,41 @@ test('a review that cannot run says so, and the queue goes on from where it stop
   await queue.getByRole('button', { name: 'Go on' }).click()
   await expect(queue).toBeHidden()
   expect(db.rows('cards')).toHaveLength(1)
+})
+
+test('a game with one card that has a second good move and one that has none is recorded', async ({ page, db, context }) => {
+  // Black's first move is a blunder too here, and the engine has only one move to offer before it.
+  await fakeEngine(
+    context,
+    `'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b': 'multipv 1 score cp 0 nodes 1 pv c7c5',
+     'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w': 'score cp 600 nodes 1 pv g1f3',`,
+  )
+  await chesscom(context, [{ url: 'https://www.chess.com/game/live/1', pgn: PGN }])
+  db.seed('online_games', [line(1, 10)])
+
+  await page.goto('/games')
+  await expect(page.getByTestId('online-games').getByRole('listitem').first().getByTestId('game-review')).toContainText('2 cards')
+  await expect(page.getByTestId('review-queue')).toBeHidden()
+  // The stand-in keeps no column defaults: the card without a second move has none stored.
+  expect(db.rows('cards').map((card) => [card.answer, card.also ?? []])).toEqual([['c5', []], ['g6', ['Qe7']]])
+})
+
+test('a game that cannot be recorded does not hold up the games after it', async ({ page, db, context }) => {
+  await fakeEngine(context)
+  await chesscom(context, [{ url: 'https://www.chess.com/game/live/1', pgn: PGN }, { url: 'https://www.chess.com/game/live/2', pgn: PGN.replace('3. Bc4 Nf6 4. Qxf7# 1-0', '3. Bc4 g6 4. Qf3 1-0') }])
+  const [older, newer] = db.seed('online_games', [line(1, 10), line(2, 12)])
+
+  // The newest game goes first, and its result is refused.
+  db.failWrites = true
+  await page.goto('/games')
+  const queue = page.getByTestId('review-queue')
+  await expect(queue.getByRole('alert')).toHaveText('The result of a review could not be saved. The review goes on when you press "Go on".')
+  await expect(queue.getByRole('status')).toContainText('0 of 2 games reviewed, 2 waiting.')
+  db.failWrites = false
+
+  // "Go on" takes the next game first and comes back to the one that failed.
+  await queue.getByRole('button', { name: 'Go on' }).click()
+  await expect(queue).toBeHidden()
+  const done = (id: unknown) => db.rows('online_games').find((row) => row.id === id)!.reviewed_at as string
+  expect(new Date(done(older.id)).getTime()).toBeLessThanOrEqual(new Date(done(newer.id)).getTime())
 })
