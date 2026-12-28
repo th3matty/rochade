@@ -320,6 +320,8 @@ export function useDueByKind() {
     queryFn: async (): Promise<DueByKind> => dueByKind((await loadCards()).cards, new Date()),
     networkMode: 'always',
     retry: false,
+    // Counted afresh at every visit: a number from before the last training session is not shown.
+    gcTime: 0,
   })
 }
 

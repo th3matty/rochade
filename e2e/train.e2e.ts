@@ -23,8 +23,8 @@ test('a known and a missed card are rescheduled and their reviews reach the serv
   // The first card is known.
   await move(page, 'e2', 'e4')
   await expect(panel.getByRole('status')).toHaveText('Correct.')
-  // The next card comes when it is asked for.
-  await expect(panel).toContainText('2 cards left')
+  // The next card comes when it is asked for; the answered one no longer counts.
+  await expect(page.getByTestId('train-left')).toHaveText('1 card left')
   await page.getByRole('button', { name: 'Next' }).click()
 
   // The second is missed. The answer is not given away: two tries first, then the light bulb
@@ -44,7 +44,7 @@ test('a known and a missed card are rescheduled and their reviews reach the serv
   await page.getByRole('button', { name: 'Next' }).click()
 
   // A missed card comes back once more before the session ends; that answer does not count again.
-  await expect(panel).toContainText('1 card left')
+  await expect(page.getByTestId('train-left')).toHaveText('1 card left to repeat')
   await expect(panel.getByRole('status')).toHaveText('Black to move: play the first move of the solution.')
   await move(page, 'e7', 'e5', 'black')
   await page.getByRole('button', { name: 'Next' }).click()
@@ -59,7 +59,9 @@ test('a known and a missed card are rescheduled and their reviews reach the serv
     [second.id, AGAIN],
   ])
   expect(first.reps).toBe(1)
-  expect(new Date(first.due as string).getTime()).toBeGreaterThan(now)
+  // Both are away for at least a day: neither comes back within minutes.
+  expect(new Date(first.due as string).getTime()).toBeGreaterThan(now + 24 * HOUR)
+  expect(new Date(second.due as string).getTime()).toBeGreaterThanOrEqual(now + 24 * HOUR)
   expect(second.reps).toBe(1)
   expect(await page.evaluate(`localStorage.getItem('rochade.outbox.${USER.id}')`)).toBe('[]')
 
@@ -67,6 +69,39 @@ test('a known and a missed card are rescheduled and their reviews reach the serv
   await page.goto('/train')
   await expect(page.getByTestId('train-done')).toBeVisible()
   expect(db.rows('review_logs')).toHaveLength(2)
+})
+
+test('the choice and the card count the same cards, and Today counts afresh after a session', async ({ page, db }, testInfo) => {
+  const now = Date.now()
+  db.seed('cards', [1, 2, 3, 4].map((hours) => card('repertoire', new Date(now - hours * HOUR))))
+
+  await page.goto('/')
+  await expect(page.getByTestId('due')).toContainText('4 cards are due.')
+  await page.getByTestId('due').getByRole('link', { name: 'Train' }).click()
+
+  const all = page.getByRole('radio', { name: /^All/ })
+  const left = page.getByTestId('train-left')
+  await expect(all).toHaveText('All (4)')
+  await expect(left).toHaveText('4 cards left')
+
+  // A missed card leaves both numbers and is named as one to repeat.
+  await move(page, 'd2', 'd4')
+  await expect(all).toHaveText('All (3)')
+  await expect(left).toHaveText('3 cards left, 1 to repeat')
+  await move(page, 'e2', 'e4')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(left).toHaveText('3 cards left, 1 to repeat')
+
+  await move(page, 'e2', 'e4')
+  await expect(all).toHaveText('All (2)')
+  await expect(left).toHaveText('2 cards left, 1 to repeat')
+
+  // Today does not show the number from before the session.
+  if (testInfo.project.name !== 'desktop') await page.getByRole('banner').getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('banner').getByRole('link', { name: 'Today' }).click()
+  const due = page.getByTestId('due')
+  await expect(due).not.toContainText('4 cards are due.')
+  await expect(due).toContainText('2 cards are due.')
 })
 
 test('without a connection a review waits on the device and is sent when the connection is back', async ({ page, db }) => {

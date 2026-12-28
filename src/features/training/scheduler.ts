@@ -27,7 +27,11 @@ const GRADES: Record<Rating, Grade> = {
   easy: FsrsRating.Easy,
 }
 
-const scheduler = fsrs()
+/**
+ * Without the short steps of minutes: a card that was answered goes away for days at once. A
+ * training session itself asks a missed card again until it is answered.
+ */
+const scheduler = fsrs({ enable_short_term: false })
 const DAY = 24 * 60 * 60 * 1000
 
 function toState(card: Card): CardState {

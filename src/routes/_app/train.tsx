@@ -224,6 +224,10 @@ function Session({ cardId }: { cardId?: string }) {
     )
   }
 
+  // Two numbers, by the rule of the choice above: the cards not yet answered in this session,
+  // and the missed ones that come back until they have been answered once.
+  const left = (queue ?? []).filter((entry) => !rated.has(entry.card.id)).length
+  const again = (queue ?? []).filter((entry, index) => rated.has(entry.card.id) && (entry.retry || (index === 0 && missed))).length
   // You are to move in the card's position, so that side sits at the bottom.
   const side = card.fen.split(' ')[1] === 'b' ? 'black' : 'white'
   return (
@@ -246,7 +250,9 @@ function Session({ cardId }: { cardId?: string }) {
         <h1 className="text-xl font-semibold">{t('train.title')}</h1>
         {chooser}
         <section className="flex flex-col gap-2 rounded-lg border p-4 text-sm" data-testid="train">
-          <p className="text-muted-foreground">{t('train.left', { count: queue?.length ?? 0 })}</p>
+          <p className="text-muted-foreground" data-testid="train-left">
+            {left === 0 && again > 0 ? t('train.againOnly', { count: again }) : again > 0 ? `${t('train.left', { count: left })}, ${t('train.again', { count: again })}` : t('train.left', { count: left })}
+          </p>
           <p className="font-medium" role="status">
             {phase === 'solved' ? (other ? t('train.alsoGood', { move: card.answer }) : t('train.correct')) : t(`${ASK[card.kind]}.${side}`)}
           </p>
