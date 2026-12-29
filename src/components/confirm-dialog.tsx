@@ -9,10 +9,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import type { ConfirmRequest } from '@/lib/feedback'
+import type { Answer, ConfirmRequest } from '@/lib/feedback'
 
 /** The dialog behind `confirmAction`. Loaded when the first question is asked. */
-export function ConfirmDialog({ request, onAnswer }: { request: ConfirmRequest; onAnswer: (yes: boolean) => void }) {
+export function ConfirmDialog({ request, onAnswer }: { request: ConfirmRequest; onAnswer: (given: Answer) => void }) {
   const { t } = useTranslation()
   return (
     // Escape, a click beside the dialog and Cancel all mean no.
@@ -24,6 +24,11 @@ export function ConfirmDialog({ request, onAnswer }: { request: ConfirmRequest; 
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('feedback.cancel')}</AlertDialogCancel>
+          {request.other ? (
+            <AlertDialogAction variant={request.destructive ? 'destructive' : 'outline'} onClick={() => onAnswer('other')}>
+              {request.other}
+            </AlertDialogAction>
+          ) : null}
           <AlertDialogAction variant={request.destructive ? 'destructive' : 'default'} onClick={() => onAnswer(true)}>
             {request.confirm}
           </AlertDialogAction>

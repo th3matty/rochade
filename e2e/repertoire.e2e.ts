@@ -189,8 +189,8 @@ test('deleting a move or a whole repertoire asks first and says what was done', 
   await page.getByTestId('moves').getByRole('button', { name: 'e5' }).click()
   await page.getByRole('button', { name: 'Delete this move' }).click()
   await expect(dialog.getByRole('heading')).toContainText('e5')
-  await expect(dialog).toContainText('The move that follows it is deleted too')
-  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(dialog).toContainText('The move that follows it would be deleted too')
+  await dialog.getByRole('button', { name: 'Delete all 2 moves' }).click()
   await expect(toasts.getByRole('status')).toHaveText('2 moves were deleted.')
   await expect.poll(() => db.rows('repertoire_moves').map((row) => row.san)).toEqual(['e4'])
 
@@ -218,4 +218,91 @@ test('the repertoire page explains how variations work', async ({ page, db }) =>
   await expect(hint.getByText('whole repertoires can be merged')).toBeVisible()
   await expect(hint.getByText('each of your moves is a card of its own')).toBeVisible()
   expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
+})
+
+test('a line is trimmed back move by move from the delete question', async ({ page, db }) => {
+  const [repertoire] = db.seed('repertoires', [{ color: 'white', name: 'Italian' }])
+  await page.goto(`/repertoire/${repertoire.id}`)
+  await expect(page.getByTestId('repertoire-name')).toBeVisible()
+  await move(page, 'e2', 'e4')
+  await move(page, 'e7', 'e5')
+  await move(page, 'g1', 'f3')
+  await expect.poll(() => db.rows('repertoire_moves')).toHaveLength(3)
+
+  const dialog = page.getByRole('alertdialog')
+  const toasts = page.getByTestId('toasts')
+  const moves = page.getByTestId('moves')
+  // Asked on the first move, the question offers the whole line or only its end.
+  await moves.getByRole('button', { name: 'e4' }).click()
+  await page.getByRole('button', { name: 'Delete this move' }).click()
+  await expect(dialog.getByRole('button', { name: 'Delete all 3 moves' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Only the last: 2. Nf3' }).click()
+  await expect(toasts.getByRole('status')).toHaveText('1 move was deleted.')
+  await expect.poll(() => db.rows('repertoire_moves').map((row) => row.san)).toEqual(['e4', 'e5'])
+
+  // The board stays on the move the question was asked on, so the next trim is one click away.
+  await page.getByRole('button', { name: 'Delete this move' }).click()
+  await dialog.getByRole('button', { name: 'Only the last: 1… e5' }).click()
+  await expect.poll(() => db.rows('repertoire_moves').map((row) => row.san)).toEqual(['e4'])
+
+  // Cancel leaves everything; a move without followers is asked about as before.
+  await page.getByRole('button', { name: 'Delete this move' }).click()
+  await expect(dialog).toContainText('Its training card is deleted with it.')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(db.rows('repertoire_moves')).toHaveLength(1)
+})
+
+test('moves are tried out without being saved, and a line is applied to the repertoire', async ({ page, db }) => {
+  const [repertoire] = db.seed('repertoires', [{ color: 'white', name: 'Italian' }])
+  await page.goto(`/repertoire/${repertoire.id}`)
+  await expect(page.getByTestId('repertoire-name')).toBeVisible()
+  await move(page, 'e2', 'e4')
+  await expect.poll(() => db.rows('repertoire_moves')).toHaveLength(1)
+
+  await page.getByRole('button', { name: 'Try out' }).click()
+  const tryOut = page.getByTestId('try-out')
+  await expect(tryOut.getByRole('status')).toContainText('Moves you play here are not saved.')
+  await expect(tryOut.getByRole('status')).toContainText('From: 1. e4')
+  const apply = tryOut.getByRole('button', { name: 'Apply this line' })
+  await expect(apply).toBeDisabled()
+
+  // Two answers are tried; the second with a move after it.
+  await move(page, 'c7', 'c5')
+  await tryOut.getByRole('button', { name: 'Previous move' }).click()
+  await move(page, 'e7', 'e5')
+  await move(page, 'g1', 'f3')
+  await expect(tryOut.getByTestId('moves')).toContainText('Nf3')
+  expect(db.rows('repertoire_moves')).toHaveLength(1)
+  expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
+
+  // Applying takes the line shown, not the other move tried.
+  await expect(tryOut).toContainText('Applying adds this line to the repertoire: 1… e5 2. Nf3')
+  await apply.click()
+  const toasts = page.getByTestId('toasts')
+  await expect(toasts.getByRole('status')).toHaveText('2 moves were added to the repertoire.')
+  await expect.poll(() => db.rows('repertoire_moves').map((row) => row.san)).toEqual(['e4', 'e5', 'Nf3'])
+  const [first, second, third] = db.rows('repertoire_moves')
+  expect([second.parent_id, third.parent_id]).toEqual([first.id, second.id])
+  // No training card comes from applying; a move becomes a card when it is learned.
+  expect(db.rows('cards')).toHaveLength(0)
+  await toasts.getByRole('button', { name: 'Close' }).click()
+
+  // Applied a second time, the line adds nothing.
+  await apply.click()
+  await expect(toasts.getByRole('status')).toHaveText('The repertoire already has this line.')
+  expect(db.rows('repertoire_moves')).toHaveLength(3)
+
+  // Ending is asked about while a tried move is not applied, and discards it.
+  await move(page, 'b8', 'c6')
+  await tryOut.getByRole('button', { name: 'End trying out' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog.getByRole('heading')).toHaveText('End trying out?')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(tryOut).toBeVisible()
+  await tryOut.getByRole('button', { name: 'End trying out' }).click()
+  await dialog.getByRole('button', { name: 'Discard them' }).click()
+  await expect(tryOut).toBeHidden()
+  await expect(page.getByTestId('moves')).toContainText('Nf3')
+  await expect(page.getByTestId('moves')).not.toContainText('Nc6')
+  expect(db.rows('repertoire_moves')).toHaveLength(3)
 })

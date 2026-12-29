@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ROOT } from '@/features/analysis/game-tree'
+import { addMove, emptyTree, ROOT } from '@/features/analysis/game-tree'
 import { INITIAL_FEN } from '@/features/board/position'
 import { parsePgnTrees, writePgn, type ParsedGame } from '@/features/board/position'
-import { buildRepertoireTree, epdOf, exportMoves, lineText, nextLesson, planImport, planMove, planReorder, transpositions, type MoveRow } from './repertoire-tree'
+import { buildRepertoireTree, epdOf, exportMoves, lineText, nextLesson, planImport, planMove, planReorder, planTriedLine, transpositions, type MoveRow } from './repertoire-tree'
 
 let clock = 0
 function row(id: string, parent_id: string | null, san: string, uci: string, sort = 0): MoveRow {
@@ -173,5 +173,61 @@ describe('planReorder', () => {
   it('repairs equal order numbers left by earlier changes', () => {
     const tied = buildRepertoireTree(rows.map((item) => (item.id === 'nf6' ? { ...item, sort: 0 } : item)))
     expect(planReorder(tied, tied.nodeOf.get('nf6')!, -1)).toEqual([{ id: 'd5', sort: 1 }])
+  })
+})
+
+describe('planTriedLine', () => {
+  const built = buildRepertoireTree(rows)
+  const afterD4 = built.nodeOf.get('d4')!
+  /** A tree of tried moves from the position after 1. d4, and the node its last move led to. */
+  function tried(...moves: [string, string][]) {
+    let tree = emptyTree(built.tree.nodes[afterD4].fen)
+    let cursor = ROOT
+    for (const [from, to] of moves) ({ tree, cursor } = addMove(tree, cursor, from, to)!)
+    return { tree, cursor }
+  }
+  let next = 0
+  const newId = () => `new-${(next += 1)}`
+
+  it('adds a new line after the move it was tried from, each move after the one before', () => {
+    next = 0
+    const { tree, cursor } = tried(['e7', 'e6'], ['c2', 'c4'])
+    const plan = planTriedLine(built, afterD4, tree, cursor, newId)
+    expect(plan.rows.map((item) => [item.id, item.parent_id, item.san, item.uci, item.sort])).toEqual([
+      ['new-1', 'd4', 'e6', 'e7e6', 2],
+      ['new-2', 'new-1', 'c4', 'c2c4', 0],
+    ])
+    expect(plan.rows[0].from_epd).toBe(epdOf(built.tree.nodes[afterD4].fen))
+    expect(plan.rows[1].from_epd).toBe(plan.rows[0].to_epd)
+    expect(plan.last).toBe('new-2')
+  })
+
+  it('follows the moves the repertoire has and adds only what comes after them', () => {
+    next = 0
+    const { tree, cursor } = tried(['d7', 'd5'], ['c2', 'c4'], ['e7', 'e6'])
+    const plan = planTriedLine(built, afterD4, tree, cursor, newId)
+    expect(plan.rows.map((item) => [item.parent_id, item.san, item.sort])).toEqual([['c4-2', 'e6', 0]])
+    expect(plan.last).toBe('new-1')
+  })
+
+  it('adds nothing for a line the repertoire has, and names its last move', () => {
+    const { tree, cursor } = tried(['d7', 'd5'], ['c2', 'c4'])
+    expect(planTriedLine(built, afterD4, tree, cursor, newId)).toEqual({ rows: [], last: 'c4-2' })
+  })
+
+  it('takes only the line that leads to the move shown, not the other moves tried', () => {
+    next = 0
+    const first = tried(['e7', 'e6'])
+    const second = addMove(first.tree, ROOT, 'g7', 'g6')!
+    expect(planTriedLine(built, afterD4, second.tree, second.cursor, newId).rows.map((item) => item.san)).toEqual(['g6'])
+  })
+
+  it('starts at the first position of an empty repertoire', () => {
+    next = 0
+    const empty = buildRepertoireTree([])
+    const start = addMove(emptyTree(INITIAL_FEN), ROOT, 'e2', 'e4')!
+    const plan = planTriedLine(empty, ROOT, start.tree, start.cursor, newId)
+    expect(plan.rows.map((item) => [item.parent_id, item.san, item.sort])).toEqual([[null, 'e4', 0]])
+    expect(planTriedLine(empty, ROOT, emptyTree(INITIAL_FEN), ROOT, newId)).toEqual({ rows: [], last: null })
   })
 })

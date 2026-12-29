@@ -14,11 +14,16 @@ export type ConfirmRequest = {
   confirm: string
   /** Marks the button for an action that removes something. */
   destructive?: boolean
+  /** A second way to go ahead, on a button of its own; only `chooseAction` asks with one. */
+  other?: string
 }
+
+/** What was pressed: the action's button, the second one, or neither. */
+export type Answer = boolean | 'other'
 
 export type Toast = { id: number; text: string; tone: 'done' | 'error' }
 
-type State = { asking: (ConfirmRequest & { answer: (yes: boolean) => void }) | null; toasts: Toast[] }
+type State = { asking: (ConfirmRequest & { answer: (given: Answer) => void }) | null; toasts: Toast[] }
 
 /** How long a toast stays unless it is closed, in milliseconds. */
 const TOAST_TIME = 6000
@@ -33,13 +38,25 @@ function set(next: State): void {
 }
 
 /** Asks in the app's dialog. Resolves to true only when the action's own button was pressed. */
-export function confirmAction(request: ConfirmRequest): Promise<boolean> {
+export function confirmAction(request: Omit<ConfirmRequest, 'other'>): Promise<boolean> {
+  return ask(request).then((given) => given === true)
+}
+
+/**
+ * Asks with two ways to go ahead. Resolves to 'confirm' or 'other' after the button pressed,
+ * and to null when neither was.
+ */
+export function chooseAction(request: ConfirmRequest & { other: string }): Promise<'confirm' | 'other' | null> {
+  return ask(request).then((given) => (given === true ? 'confirm' : given === 'other' ? 'other' : null))
+}
+
+function ask(request: ConfirmRequest): Promise<Answer> {
   // A question still open is answered with no: only one can be asked at a time.
   state.asking?.answer(false)
   return new Promise((resolve) => {
-    const answer = (yes: boolean) => {
+    const answer = (given: Answer) => {
       if (state.asking?.answer === answer) set({ ...state, asking: null })
-      resolve(yes)
+      resolve(given)
     }
     set({ ...state, asking: { ...request, answer } })
   })

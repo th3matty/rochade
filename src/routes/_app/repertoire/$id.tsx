@@ -3,14 +3,15 @@ import { InfoIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
-import { ROOT, stepFrom } from '@/features/analysis/game-tree'
+import { lineEnd, moveNumber, ROOT, stepFrom } from '@/features/analysis/game-tree'
 import { MoveList } from '@/features/analysis/move-list'
 import { useTreeKeys } from '@/features/analysis/use-tree-keys'
 import { Board } from '@/features/board/board'
 import { viewPosition, type PositionView, type PromotionPiece } from '@/features/board/position'
 import { MoveNotes } from '@/features/repertoire/move-notes'
 import { PgnPanel } from '@/features/repertoire/pgn-panel'
-import { confirmAction, toast } from '@/lib/feedback'
+import { TryOut } from '@/features/repertoire/try-out'
+import { chooseAction, confirmAction, toast } from '@/lib/feedback'
 import {
   useAddRepertoireMove,
   useDeleteRepertoireMove,
@@ -63,7 +64,10 @@ function RepertoireEditor() {
     setCursorRow(rowId)
   }
   const goTo = (nodeId: number) => moveCursor(rowIds[nodeId] ?? null)
-  useTreeKeys((to) => goTo(stepFrom(tree, cursor, to)))
+  /** Trying out is on: the row it started from, null for the first position. Undefined while it is off. */
+  const [tryFrom, setTryFrom] = useState<string | null | undefined>(undefined)
+  // While moves are tried out the keys walk those moves, not the repertoire's.
+  useTreeKeys((to) => (tryFrom === undefined ? goTo(stepFrom(tree, cursor, to)) : undefined))
 
   function onMove(from: string, to: string, promotion?: PromotionPiece) {
     const plan = planMove(tree, cursor, from, to, promotion)
@@ -85,8 +89,24 @@ function RepertoireEditor() {
     const count = (nodeId: number) => tree.nodes[nodeId].children.forEach((child) => ((following += 1), count(child)))
     count(cursor)
     const move = lineText(tree, cursor)
-    const description = following === 0 ? t('repertoire.confirmDeleteOne') : t('repertoire.confirmDeleteLine', { count: following })
-    if (!(await confirmAction({ title: t('repertoire.confirmDeleteMove', { move }), description, confirm: t('repertoire.delete'), destructive: true }))) return
+    const title = t('repertoire.confirmDeleteMove', { move })
+    if (following === 0) {
+      if (!(await confirmAction({ title, description: t('repertoire.confirmDeleteOne'), confirm: t('repertoire.delete'), destructive: true }))) return
+    } else {
+      // With moves after it there are two ways: the move with all that follows, or only the end
+      // of its line, which trims the line back one move at a time.
+      const end = tree.nodes[lineEnd(tree, cursor)]
+      const last = `${moveNumber(end.ply)} ${end.san}`
+      const choice = await chooseAction({
+        title,
+        description: t('repertoire.confirmDeleteChoice', { count: following, last }),
+        confirm: t('repertoire.deleteAll', { count: following + 1 }),
+        other: t('repertoire.deleteLast', { last }),
+        destructive: true,
+      })
+      if (!choice) return
+      if (choice === 'other') return deleteMove.mutate(rowIds[end.id]!, { onSuccess: () => toast(t('repertoire.deletedMoves', { count: 1 })) })
+    }
     const parent = node.parent ?? ROOT
     deleteMove.mutate(rowId, {
       onSuccess: () => {
@@ -99,6 +119,12 @@ function RepertoireEditor() {
   if (repertoires.isPending || moves.isPending) return <p className="text-sm text-muted-foreground">{t('repertoire.loading')}</p>
   if (repertoires.isError || moves.isError) return <p role="alert" className="text-sm text-destructive">{t('repertoire.loadError')}</p>
   if (!repertoire) return <p role="alert" className="text-sm text-destructive">{t('repertoire.notFound')}</p>
+
+  if (tryFrom !== undefined) {
+    const from = tryFrom === null ? ROOT : nodeOf.get(tryFrom)
+    // The move it started from is gone: there is nothing left to try from.
+    if (from !== undefined) return <TryOut key={tryFrom ?? ''} repertoireId={id} color={repertoire.color} built={built} from={from} onClose={() => setTryFrom(undefined)} />
+  }
 
   const others = transpositions(tree, cursor)
   const row = built.rows[cursor]
@@ -158,12 +184,15 @@ function RepertoireEditor() {
           ) : (
             <p className="text-sm text-muted-foreground">{t('repertoire.noMoves')}</p>
           )}
-          <div className="mt-3 flex gap-1">
+          <div className="mt-3 flex flex-wrap gap-1">
             <Button variant="outline" size="sm" aria-label={t('analysis.first')} disabled={atStart} onClick={() => goTo(ROOT)}>«</Button>
             <Button variant="outline" size="sm" aria-label={t('analysis.previous')} disabled={atStart} onClick={() => goTo(stepFrom(tree, cursor, 'previous'))}>‹</Button>
             <Button variant="outline" size="sm" aria-label={t('analysis.next')} disabled={atEnd} onClick={() => goTo(stepFrom(tree, cursor, 'next'))}>›</Button>
             <Button variant="outline" size="sm" aria-label={t('analysis.last')} disabled={atEnd} onClick={() => goTo(stepFrom(tree, cursor, 'last'))}>»</Button>
-            <Button variant="outline" size="sm" className="ml-auto" disabled={atStart || deleteMove.isPending} onClick={() => void onDelete()}>
+            <Button variant="outline" size="sm" className="ml-auto" onClick={() => setTryFrom(rowIds[cursor] ?? null)}>
+              {t('repertoire.tryOut.start')}
+            </Button>
+            <Button variant="outline" size="sm" disabled={atStart || deleteMove.isPending} onClick={() => void onDelete()}>
               {t('repertoire.deleteMove')}
             </Button>
           </div>

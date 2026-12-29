@@ -226,3 +226,36 @@ export function nextLesson(built: RepertoireTree, color: Color, learned: Readonl
   while (path.length > 0 && !isOwnMove(tree.nodes[path.at(-1)!], color)) path.pop()
   return path
 }
+
+/**
+ * The rows that add a line tried out beside the repertoire. `tried` is a tree of its own that
+ * starts in the position of the repertoire's node `from`; the line is the one leading to its
+ * node `to`. Moves the repertoire already has are followed, so only what is new is added, each
+ * new move after the last one the repertoire has. `last` is the row of the line's final move,
+ * new or not; null when the line is empty and starts at the first position.
+ */
+export function planTriedLine(built: RepertoireTree, from: number, tried: GameTree, to: number, newId: () => string): { rows: ImportRow[]; last: string | null } {
+  const line: TreeNode[] = []
+  for (let node = tried.nodes[to]; node.parent !== null; node = tried.nodes[node.parent]) line.unshift(node)
+  const rows: ImportRow[] = []
+  /** Where the line stands in the repertoire; undefined once it has left it. */
+  let at: number | undefined = from
+  let parentId = built.rowIds[from] ?? null
+  let parentFen = built.tree.nodes[from].fen
+  for (const move of line) {
+    const known: number | undefined = at === undefined ? undefined : built.tree.nodes[at].children.find((child) => built.tree.nodes[child].san === move.san)
+    if (known !== undefined) {
+      parentId = built.rowIds[known]!
+    } else {
+      const id = newId()
+      const promoted = move.san!.match(/=([QRBN])/)?.[1].toLowerCase() ?? ''
+      // The first new move comes after the moves its position already has; the ones after it stand alone.
+      const sort = at === undefined ? 0 : built.tree.nodes[at].children.length
+      rows.push({ id, parent_id: parentId, from_epd: epdOf(parentFen), san: move.san!, uci: `${move.from}${move.to}${promoted}`, to_epd: epdOf(move.fen), comment: null, nags: [], shapes: [], sort })
+      parentId = id
+    }
+    at = known
+    parentFen = move.fen
+  }
+  return { rows, last: parentId }
+}
