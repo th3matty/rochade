@@ -5,11 +5,16 @@ import { Button } from '@/components/ui/button'
 import { ROOT } from '@/features/analysis/game-tree'
 import { Board, type Arrow } from '@/features/board/board'
 import { playMove, viewPosition, type PositionView, type PromotionPiece } from '@/features/board/position'
+import { pathTo } from '@/features/repertoire/lines'
 import { useRepertoireMoves, useRepertoires } from '@/features/repertoire/repertoire-api'
 import { buildRepertoireTree, isOwnMove, lineText, nextLesson } from '@/features/repertoire/repertoire-tree'
 import { useCreateCards, useLearnedRefs, type NewCard } from '@/features/training/cards-api'
 
-export const Route = createFileRoute('/_app/repertoire/$id_/learn')({ component: Learn })
+export const Route = createFileRoute('/_app/repertoire/$id_/learn')({
+  // `line` is the last move of the line to learn first, as the Today page links to it.
+  validateSearch: (search: Record<string, unknown>): { line?: string } => (typeof search.line === 'string' && search.line ? { line: search.line } : {}),
+  component: Learn,
+})
 
 const NO_ROWS: never[] = []
 /** Pause before the opponent's move is played, so it can be followed. */
@@ -18,6 +23,7 @@ const REPLY_DELAY = 600
 function Learn() {
   const { t } = useTranslation()
   const { id } = Route.useParams()
+  const { line } = Route.useSearch()
   const repertoires = useRepertoires()
   const repertoire = repertoires.data?.find((item) => item.id === id)
   const moves = useRepertoireMoves(id)
@@ -33,10 +39,13 @@ function Learn() {
   const [added, setAdded] = useState<number | null>(null)
 
   const color = repertoire?.color ?? 'white'
-  const upcoming = useMemo(
-    () => (learned.data ? nextLesson(built, color, learned.data) : null),
-    [built, color, learned.data],
-  )
+  const upcoming = useMemo(() => {
+    if (!learned.data) return null
+    // The line asked for comes first, as long as it holds an own move without a card.
+    const asked = line ? pathTo(built, line) : null
+    if (asked?.some((nodeId) => isOwnMove(tree.nodes[nodeId], color) && !learned.data.has(rowIds[nodeId]!))) return asked
+    return nextLesson(built, color, learned.data)
+  }, [built, tree, rowIds, color, learned.data, line])
   const remaining = useMemo(() => {
     if (!learned.data) return 0
     return tree.nodes.filter((node) => isOwnMove(node, color) && !learned.data.has(rowIds[node.id]!)).length

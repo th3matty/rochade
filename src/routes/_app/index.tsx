@@ -1,13 +1,17 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAccountVersion } from '@/features/account/account-sync'
 import { useAuth } from '@/features/auth/auth-context'
 import { useCourseMaps } from '@/features/course/course-api'
 import { lessonRead, lessonStorageKey } from '@/features/course/lesson'
 import { coursePlan, type CoursePlan } from '@/features/today/today'
-import { useDueByKind, useOutboxCount } from '@/features/training/cards-api'
+import { useDueByKind, useOutboxCount, useRepertoireDues } from '@/features/training/cards-api'
 
 export const Route = createFileRoute('/_app/')({ component: Home })
+
+// The overview of the repertoires brings the trees and the opening names; it is fetched when the page shows.
+const RepertoireToday = lazy(() => import('@/features/repertoire/repertoire-today').then((module) => ({ default: module.RepertoireToday })))
 
 const KINDS = ['repertoire', 'exercise', 'game'] as const
 const LINK = 'inline-flex items-center rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90'
@@ -17,6 +21,7 @@ function Home() {
   const { session } = useAuth()
   const due = useDueByKind()
   const maps = useCourseMaps()
+  const repertoireDues = useRepertoireDues()
   // Lesson progress arriving from the account changes what the book asks for next: the page
   // draws again then, and the plan is worked out afresh each time from what the browser holds.
   useAccountVersion()
@@ -53,6 +58,12 @@ function Home() {
           ) : null}
           {waiting > 0 ? <p className="text-xs text-muted-foreground" data-testid="due-waiting">{t('train.waiting', { count: waiting })}</p> : null}
         </section>
+
+        {repertoireDues.data && repertoireDues.data.size > 0 ? (
+          <Suspense fallback={null}>
+            <RepertoireToday dues={repertoireDues.data} />
+          </Suspense>
+        ) : null}
 
         {maps.isError ? <p role="alert" className="text-sm text-destructive">{t('home.loadError')}</p> : null}
         {maps.data && plans.length === 0 ? (

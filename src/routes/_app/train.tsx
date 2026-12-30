@@ -1,16 +1,21 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { LightbulbIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Board, type Arrow } from '@/features/board/board'
 import { playMove, viewPosition, type PositionView, type PromotionPiece, type Shape } from '@/features/board/position'
 import { Button } from '@/components/ui/button'
+import { readPart, type TrainingPart } from '@/features/training/part'
 import { fetchCardWithGame, SESSION_SIZE, useDueCards, useOutboxCount, useReviewCard, type Card } from '@/features/training/cards-api'
 
 export const Route = createFileRoute('/_app/train')({
   // ?card=<id> trains one card on its own, as the game lines link to it.
-  validateSearch: (search: Record<string, unknown>): { card?: string } => (typeof search.card === 'string' && search.card ? { card: search.card } : {}),
+  // ?part=<key> trains the due cards of one opening or line, as the Today page links to it.
+  validateSearch: (search: Record<string, unknown>): { card?: string; part?: string } => ({
+    ...(typeof search.card === 'string' && search.card ? { card: search.card } : {}),
+    ...(typeof search.part === 'string' && search.part ? { part: search.part } : {}),
+  }),
   component: Train,
 })
 
@@ -64,16 +69,19 @@ function NoCards() {
 }
 
 function Train() {
-  const { card } = Route.useSearch()
-  return <Session key={card ?? ''} cardId={card} />
+  const { card, part } = Route.useSearch()
+  // A part this tab no longer holds (the address was opened elsewhere) trains everything.
+  const held = useMemo(() => readPart(part), [part])
+  return <Session key={`${card ?? ''}|${part ?? ''}`} cardId={card} part={card === undefined ? held : null} />
 }
 
-function Session({ cardId }: { cardId?: string }) {
+function Session({ cardId, part }: { cardId?: string; part: TrainingPart | null }) {
   const { t, i18n } = useTranslation()
   const due = useDueCards()
   /** The card asked for by its id and the other cards of its game; a session of its own. */
   const single = useQuery({ queryKey: ['cards', 'one', cardId], queryFn: () => fetchCardWithGame(cardId!), enabled: cardId !== undefined, staleTime: Infinity, gcTime: 0 })
   const reviewCard = useReviewCard()
+  const queryClient = useQueryClient()
   /** The session's cards; the first one is on the board. Null until the due cards have arrived. */
   const [queue, setQueue] = useState<Item[] | null>(null)
   const [phase, setPhase] = useState<Phase>('lead')
@@ -92,12 +100,15 @@ function Session({ cardId }: { cardId?: string }) {
   const [tries, setTries] = useState(0)
   const [hint, setHint] = useState<0 | 1 | 2>(0)
 
-  const session = (kind: Choice, cards: Card[]) => cards.filter((card) => takes(kind, card) && !rated.has(card.id)).slice(0, SESSION_SIZE).map((card) => ({ card, retry: false }))
+  /** With a part, only the cards of its repertoire moves count; the choice of kinds is not offered then. */
+  const only = useMemo(() => (part ? new Set(part.refs) : null), [part])
+  const within = (card: Card) => only === null || (card.kind === 'repertoire' && only.has(card.ref_id))
+  const session = (kind: Choice, cards: Card[]) => cards.filter((card) => within(card) && (only !== null || takes(kind, card)) && !rated.has(card.id)).slice(0, SESSION_SIZE).map((card) => ({ card, retry: false }))
   if (queue === null && cardId !== undefined) {
     // A card that is not due is only practised: its schedule stays as it is.
     if (single.data !== undefined) setQueue(single.data.map(({ card, due }) => ({ card, retry: !due, practice: !due })))
   } else if (queue === null && due.data) setQueue(session(choice, due.data.cards))
-  const open = cardId !== undefined ? [] : (due.data?.cards ?? []).filter((card) => !rated.has(card.id))
+  const open = cardId !== undefined ? [] : (due.data?.cards ?? []).filter((card) => within(card) && !rated.has(card.id))
 
   function choose(next: Choice) {
     localStorage.setItem(CHOICE_KEY, next)
@@ -108,8 +119,13 @@ function Session({ cardId }: { cardId?: string }) {
     setHint(0)
     setPhase('lead')
   }
-  const chooser =
-    open.length === 0 ? null : (
+  const chooser = part ? (
+    <p className="text-sm" data-testid="train-part">
+      {t('train.part', { label: part.label })}{' '}
+      {/* The cards are read again: the ones just reviewed are no longer due. */}
+      <Link to="/train" className="font-medium hover:underline" onClick={() => queryClient.removeQueries({ queryKey: ['cards', 'due'] })}>{t('train.partAll')} ›</Link>
+    </p>
+  ) : open.length === 0 ? null : (
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('train.choice.label')}>
         {CHOICES.map((option) => (
           <Button key={option} type="button" role="radio" aria-checked={choice === option} size="sm" variant={choice === option ? 'default' : 'outline'} onClick={() => choose(option)}>
@@ -204,7 +220,7 @@ function Session({ cardId }: { cardId?: string }) {
             <p className="text-sm text-muted-foreground">{t('train.result', stats)}</p>
           </>
         ) : cardId !== undefined ? null : chooser ? (
-          <p className="text-sm" data-testid="train-none">{t('train.choice.none')}</p>
+          <p className="text-sm" data-testid="train-none">{t(part ? 'train.partNone' : 'train.choice.none')}</p>
         ) : due.data.hasCards === false ? (
           <NoCards />
         ) : (

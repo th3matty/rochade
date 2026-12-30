@@ -35,6 +35,27 @@ export async function listMoves(repertoireId: string): Promise<MoveRow[]> {
   }
 }
 
+/**
+ * The moves of every repertoire of the account, by repertoire, with only what building the
+ * trees needs: comments and drawings stay on the server. About 150 bytes a move on the way.
+ */
+export async function listAllMoves(): Promise<Map<string, MoveRow[]>> {
+  const byRepertoire = new Map<string, MoveRow[]>()
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await requireSupabase().from('repertoire_moves').select('id, repertoire_id, parent_id, san, uci, sort, created_at').order('created_at').order('id').range(from, from + PAGE - 1)
+    if (error) throw error
+    for (const { repertoire_id, ...row } of data as (Pick<MoveRow, 'id' | 'parent_id' | 'san' | 'uci' | 'sort' | 'created_at'> & { repertoire_id: string })[]) {
+      byRepertoire.set(repertoire_id, [...(byRepertoire.get(repertoire_id) ?? []), { ...row, from_epd: '', to_epd: '', comment: null, nags: [], shapes: [] }])
+    }
+    if (data.length < PAGE) return byRepertoire
+  }
+}
+
+/** Every repertoire's moves, for the overview on the Today page. */
+export function useAllRepertoireMoves(enabled: boolean) {
+  return useQuery({ queryKey: ['repertoires', 'all-moves'], queryFn: listAllMoves, enabled })
+}
+
 export function useRepertoires() {
   return useQuery({ queryKey: ['repertoires'], queryFn: listRepertoires })
 }

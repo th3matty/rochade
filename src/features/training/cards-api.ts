@@ -328,6 +328,26 @@ export function useDueByKind() {
   })
 }
 
+/**
+ * When each learned repertoire move is due, by the id of the move. Under the key of the counts,
+ * so a review brings it up to date; counted afresh at every visit like them.
+ */
+export function useRepertoireDues() {
+  return useQuery({
+    queryKey: ['cards', 'count', 'repertoire-dues'],
+    queryFn: async () => {
+      const dues = new Map<string, string>()
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await requireSupabase().from('cards').select('ref_id, due').eq('kind', 'repertoire').order('id').range(from, from + PAGE - 1)
+        if (error) throw error
+        for (const row of data as { ref_id: string; due: string }[]) dues.set(row.ref_id, row.due)
+        if (data.length < PAGE) return dues
+      }
+    },
+    gcTime: 0,
+  })
+}
+
 /** The cards made from one game's mistakes, as the ids of the moves they stand for. */
 export function useGameCardRefs(gameId: string | undefined) {
   return useQuery({

@@ -25,6 +25,7 @@ import { Route as AppRepertoireIdRouteImport } from './routes/_app/repertoire/$i
 import { Route as AppCourseIdLessonRouteImport } from './routes/_app/course/$id_.lesson'
 import { Route as AppCourseIdTestRouteImport } from './routes/_app/course/$id_/test'
 import { Route as AppRepertoireIdLearnRouteImport } from './routes/_app/repertoire/$id_.learn'
+import { Route as AppRepertoireIdPracticeRouteImport } from './routes/_app/repertoire/$id_.practice'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -105,6 +106,11 @@ const AppRepertoireIdLearnRoute = AppRepertoireIdLearnRouteImport.update({
   path: '/repertoire/$id/learn',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRepertoireIdPracticeRoute = AppRepertoireIdPracticeRouteImport.update({
+  id: '/repertoire/$id_/practice',
+  path: '/repertoire/$id/practice',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/course/$id/lesson': typeof AppCourseIdLessonRoute
   '/course/$id/test': typeof AppCourseIdTestRoute
   '/repertoire/$id/learn': typeof AppRepertoireIdLearnRoute
+  '/repertoire/$id/practice': typeof AppRepertoireIdPracticeRoute
 }
 export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
@@ -139,6 +146,7 @@ export interface FileRoutesByTo {
   '/course/$id/lesson': typeof AppCourseIdLessonRoute
   '/course/$id/test': typeof AppCourseIdTestRoute
   '/repertoire/$id/learn': typeof AppRepertoireIdLearnRoute
+  '/repertoire/$id/practice': typeof AppRepertoireIdPracticeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -158,6 +166,7 @@ export interface FileRoutesById {
   '/_app/course/$id_/lesson': typeof AppCourseIdLessonRoute
   '/_app/course/$id_/test': typeof AppCourseIdTestRoute
   '/_app/repertoire/$id_/learn': typeof AppRepertoireIdLearnRoute
+  '/_app/repertoire/$id_/practice': typeof AppRepertoireIdPracticeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -177,6 +186,7 @@ export interface FileRouteTypes {
     | '/course/$id/lesson'
     | '/course/$id/test'
     | '/repertoire/$id/learn'
+    | '/repertoire/$id/practice'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/forgot-password'
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
     | '/course/$id/lesson'
     | '/course/$id/test'
     | '/repertoire/$id/learn'
+    | '/repertoire/$id/practice'
   id:
     | '__root__'
     | '/_app'
@@ -212,6 +223,7 @@ export interface FileRouteTypes {
     | '/_app/course/$id_/lesson'
     | '/_app/course/$id_/test'
     | '/_app/repertoire/$id_/learn'
+    | '/_app/repertoire/$id_/practice'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -335,6 +347,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRepertoireIdLearnRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/repertoire/$id_/practice': {
+      id: '/_app/repertoire/$id_/practice'
+      path: '/repertoire/$id/practice'
+      fullPath: '/repertoire/$id/practice'
+      preLoaderRoute: typeof AppRepertoireIdPracticeRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -351,6 +370,7 @@ interface AppRouteChildren {
   AppCourseIdLessonRoute: typeof AppCourseIdLessonRoute
   AppCourseIdTestRoute: typeof AppCourseIdTestRoute
   AppRepertoireIdLearnRoute: typeof AppRepertoireIdLearnRoute
+  AppRepertoireIdPracticeRoute: typeof AppRepertoireIdPracticeRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -366,6 +386,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCourseIdLessonRoute: AppCourseIdLessonRoute,
   AppCourseIdTestRoute: AppCourseIdTestRoute,
   AppRepertoireIdLearnRoute: AppRepertoireIdLearnRoute,
+  AppRepertoireIdPracticeRoute: AppRepertoireIdPracticeRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
