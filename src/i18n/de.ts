@@ -486,6 +486,7 @@ export const de: Translation = {
     show: 'Variante zeigen',
     keys: 'Mit den Pfeiltasten gehst du durch die Variante. Eigene Züge auf dem Brett werden zu Varianten.',
     noLine: 'Dieses Diagramm hat keine Variante.',
+    legend: { label: 'Wessen Züge', book: 'Buchlinie', own: 'Deine Linie' },
     badPosition: 'Die Stellung von Diagramm {{label}} lässt sich nicht zeigen.',
     verified: 'Mit dem Buch verglichen',
     verifiedHint: 'Der Haken heißt: Die Figuren stehen wie im Diagramm des Buchs. Entferne ihn bei einer Stellung, die du für falsch hältst: Sie bleibt dann aus deinen Wiederholungskarten, bis sie korrigiert ist.',

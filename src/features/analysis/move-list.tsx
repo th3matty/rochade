@@ -12,13 +12,24 @@ type Props = {
   markLabel?: (mark: Mark) => string
   /** One move to point out, such as the first move off the repertoire, with what to say about it. */
   flag?: { id: number; label: string }
+  /** Whose move it is where a list holds two kinds: each kind gets its colour, and a move of one's own a dotted line under it. */
+  tone?: (id: number) => MoveTone | undefined
+}
+
+/** A move of the line that was given, or one the reader added. */
+export type MoveTone = 'book' | 'own'
+
+/** The colours of the two kinds, also for a legend beside the list. */
+export const TONE_TEXT: Record<MoveTone, string> = {
+  book: 'text-emerald-700 dark:text-emerald-400',
+  own: 'text-blue-700 underline decoration-dotted underline-offset-4 dark:text-blue-400',
 }
 
 /**
  * The game as text: the main line flows, variations are indented beneath the move they replace,
  * comments sit between the moves. The move that led to the current position is highlighted.
  */
-export function MoveList({ tree, cursor, onSelect, marks, markLabel, flag }: Props) {
+export function MoveList({ tree, cursor, onSelect, marks, markLabel, flag, tone }: Props) {
   const currentRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     currentRef.current?.scrollIntoView({ block: 'nearest' })
@@ -40,6 +51,7 @@ export function MoveList({ tree, cursor, onSelect, marks, markLabel, flag }: Pro
       const node = tree.nodes[id]
       const current = id === cursor
       const mark = marks?.get(id)
+      const kind = tone?.(id)
       if (node.before.length > 0) numberNext = true
       parts.push(comment(`b${id}`, node.before))
       parts.push(
@@ -50,7 +62,8 @@ export function MoveList({ tree, cursor, onSelect, marks, markLabel, flag }: Pro
             type="button"
             aria-current={current ? 'step' : undefined}
             onClick={() => onSelect(node.id)}
-            className="rounded px-1 text-foreground hover:bg-muted aria-[current=step]:bg-primary aria-[current=step]:text-primary-foreground"
+            data-tone={kind}
+            className={`rounded px-1 hover:bg-muted aria-[current=step]:bg-primary aria-[current=step]:text-primary-foreground ${kind ? TONE_TEXT[kind] : 'text-foreground'}`}
           >
             {node.san}
             {glyphs(node.nags)}

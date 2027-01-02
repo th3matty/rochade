@@ -46,6 +46,24 @@ test('a chapter is imported, its lesson read and its test taken', async ({ page,
   await expect(page.getByText('This is the end of the lesson.')).toBeVisible()
   expect(await page.evaluate(fits)).toBe(true)
 
+  // A move of one's own beside the book's line: both get a colour, and a legend under the board names them.
+  const legend = page.getByTestId('lesson-legend')
+  await expect(legend).toHaveCount(0)
+  await expect(diagram.getByRole('button', { name: 'Ra8#' })).not.toHaveAttribute('data-tone')
+  await page.getByRole('button', { name: 'Previous move' }).click()
+  await move(page, 'a1', 'a7')
+  await move(page, 'h7', 'h6')
+  await expect(legend.getByRole('listitem')).toHaveText(['Book line', 'Your line'])
+  await expect(legend.locator('[aria-current="true"]')).toHaveText('Your line')
+  await expect(diagram.getByRole('button', { name: 'Ra8#' })).toHaveAttribute('data-tone', 'book')
+  await expect(diagram.getByRole('button', { name: 'Ra7' })).toHaveAttribute('data-tone', 'own')
+  await expect(diagram.getByRole('button', { name: 'h6' })).toHaveAttribute('data-tone', 'own')
+  // The move that led to the position is drawn on the board in the colour of its line.
+  await expect(page.locator('cg-container svg.cg-shapes g line')).toHaveCount(1)
+  await diagram.getByRole('button', { name: 'Ra8#' }).click()
+  await expect(legend.locator('[aria-current="true"]')).toHaveText('Book line')
+  expect(await page.evaluate(fits)).toBe(true)
+
   // The test: two exercises solved, the third answered with the move that only wins a pawn.
   await page.getByRole('link', { name: 'Book' }).first().click()
   await page.getByTestId('chapter').getByRole('link', { name: 'Test' }).click()

@@ -5,11 +5,11 @@ import { Button } from '@/components/ui/button'
 import { saveLessonProgress, useAccountVersion } from '@/features/account/account-sync'
 import { useAuth } from '@/features/auth/auth-context'
 import { addMove, emptyTree, ROOT, stepFrom, treeFromGame, type GameTree } from '@/features/analysis/game-tree'
-import { MoveList } from '@/features/analysis/move-list'
+import { MoveList, TONE_TEXT, type MoveTone } from '@/features/analysis/move-list'
 import { StepButtons } from '@/features/analysis/step-buttons'
 import { useTreeKeys } from '@/features/analysis/use-tree-keys'
 import { Board } from '@/features/board/board'
-import { viewPosition, type PromotionPiece } from '@/features/board/position'
+import { viewPosition, type PromotionPiece, type Shape } from '@/features/board/position'
 import { solutionGame, withoutPoints, type LessonSection } from '@/features/course/chapter-file'
 import { useChapterLesson, useSetDiagramVerified, type ChapterLesson } from '@/features/course/course-api'
 import { clock, lessonSteps, lessonStorageKey, paragraphs, readProgress, type LessonDiagram, type LessonProgress } from '@/features/course/lesson'
@@ -19,6 +19,9 @@ export const Route = createFileRoute('/_app/course/$id_/lesson')({ component: Le
 /** The book asks for at least five minutes on a diagram before reading on. */
 const THINK_SECONDS = 300
 const NO_MOVES = new Map<string, string[]>()
+/** The colour the last move is drawn in on the board, for the book's line and for one's own. */
+const TONE_BRUSH: Record<MoveTone, Shape['brush']> = { book: 'green', own: 'blue' }
+const TONE_DOT: Record<MoveTone, string> = { book: 'bg-emerald-700 dark:bg-emerald-400', own: 'bg-blue-700 dark:bg-blue-400' }
 
 function Lesson() {
   const { t } = useTranslation()
@@ -143,6 +146,14 @@ function DiagramStep({ chapterId, owned, diagram, heading, shown, onShow }: Diag
   const node = game.tree.nodes[game.cursor]
   const view = useMemo(() => viewPosition(node.fen), [node.fen])
   const lastMove = useMemo<[string, string] | undefined>(() => (node.from && node.to ? [node.from, node.to] : undefined), [node.from, node.to])
+  // The book's moves are the ones the line came with; every move added on the board comes after them.
+  const bookMoves = line.tree.nodes.length
+  const toneOf = (id: number): MoveTone => (id < bookMoves ? 'book' : 'own')
+  // The two kinds are told apart once there is a move of one's own; until then nothing needs a colour.
+  const mixed = line.hasLine && game.tree.nodes.length > bookMoves
+  const here = toneOf(game.cursor)
+  // The move that led here is drawn in the colour of its line.
+  const shapes = useMemo<Shape[]>(() => (mixed && node.from && node.to ? [{ orig: node.from, dest: node.to, brush: TONE_BRUSH[here] }] : []), [mixed, node.from, node.to, here])
   if (!start || !view) return <p role="alert" className="text-sm text-destructive">{t('lesson.badPosition', { label: diagram.label })}</p>
 
   function onMove(from: string, to: string, promotion?: PromotionPiece) {
@@ -160,8 +171,19 @@ function DiagramStep({ chapterId, owned, diagram, heading, shown, onShow }: Diag
           // Pieces stay where they are until the line is shown: the position is to be solved in the head.
           dests={open ? view.dests : NO_MOVES}
           lastMove={lastMove}
+          shapes={shapes}
           onMove={onMove}
         />
+        {mixed ? (
+          <ul className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs" aria-label={t('lesson.legend.label')} data-testid="lesson-legend">
+            {(['book', 'own'] as const).map((kind) => (
+              <li key={kind} className={`flex items-center gap-1.5 ${here === kind && game.cursor !== ROOT ? 'font-semibold' : ''}`} aria-current={here === kind && game.cursor !== ROOT ? 'true' : undefined}>
+                <span className={`size-2.5 rounded-full ${TONE_DOT[kind]}`} aria-hidden />
+                <span className={TONE_TEXT[kind]}>{t(`lesson.legend.${kind}`)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {open && line.hasLine ? (
           <div className="mt-2 flex justify-center gap-1">
             <StepButtons tree={game.tree} cursor={game.cursor} onStep={(to) => setGame((current) => ({ ...current, cursor: stepFrom(current.tree, current.cursor, to) }))} />
@@ -191,7 +213,7 @@ function DiagramStep({ chapterId, owned, diagram, heading, shown, onShow }: Diag
           </section>
         ) : line.hasLine ? (
           <section className="rounded-lg border p-4">
-            <MoveList tree={game.tree} cursor={game.cursor} onSelect={(cursor) => setGame((current) => ({ ...current, cursor }))} />
+            <MoveList tree={game.tree} cursor={game.cursor} onSelect={(cursor) => setGame((current) => ({ ...current, cursor }))} tone={mixed ? toneOf : undefined} />
             <p className="mt-2 text-xs text-muted-foreground">{t('lesson.keys')}</p>
           </section>
         ) : (

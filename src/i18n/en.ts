@@ -484,6 +484,7 @@ export const en = {
     show: 'Show the line',
     keys: 'Arrow keys walk through the line. Moves of your own on the board become variations.',
     noLine: 'This diagram has no line.',
+    legend: { label: 'Whose moves', book: 'Book line', own: 'Your line' },
     badPosition: 'The position of diagram {{label}} cannot be shown.',
     verified: 'Checked against the book',
     verifiedHint: 'Ticked means the pieces stand as in the book\'s diagram. Untick a position you find to be wrong: it then stays out of your review cards until it is fixed.',
